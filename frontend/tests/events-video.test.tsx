@@ -149,7 +149,9 @@ describe("public events page", () => {
     );
 
     const firstCard = screen.getAllByRole("article")[0]!;
-    const grid = firstCard.parentElement!;
+    // Each card is wrapped by ScrollReveal, so the card itself is no longer a
+    // direct child of the grid.
+    const grid = firstCard.closest(".grid")!;
     expect(grid.className).toContain("grid-cols-1");
     expect(grid.className).toContain("md:grid-cols-2");
     expect(grid.className).toContain("lg:grid-cols-3");

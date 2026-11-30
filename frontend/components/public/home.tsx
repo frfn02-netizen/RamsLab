@@ -11,6 +11,7 @@ import HomeMaritimeCta from "./home-maritime-cta";
 import HomePartnersSection from "./home-partners";
 import HomePeopleSection from "./home-people";
 import HomeVideoSection from "./home-video-section";
+import ScrollReveal from "@/components/ui/scroll-reveal";
 import PublicContainer from "./public-container";
 import ResearchHighlights from "./research-highlights";
 import RevealOnScroll from "./reveal-on-scroll";
@@ -107,8 +108,8 @@ export default async function PublicHome({
             </p>
           </RevealOnScroll>
           {principles.length > 0 ? (
-            <RevealOnScroll className="mt-6 grid grid-cols-1 divide-y divide-stone-200 border-y border-stone-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
-              {principles.map((item) => {
+            <div className="mt-6 grid grid-cols-1 divide-y divide-stone-200 border-y border-stone-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
+              {principles.map((item, index) => {
                 const slug = principleSlugs[item.key];
                 const legacy = legacyPrincipleCopy[slug];
                 const title = localized(item.title);
@@ -123,28 +124,31 @@ export default async function PublicHome({
                     : description;
 
                 return (
-                  <article
+                  <ScrollReveal
                     key={item.key}
-                    className="group flex flex-col justify-between min-h-[220px] p-7 lg:p-8 bg-white transition-colors duration-200 hover:bg-stone-50/90"
+                    className="h-full"
+                    delayMs={Math.min(index * 100, 300)}
                   >
-                    <span
-                      aria-hidden="true"
-                      className="select-none font-bold text-5xl leading-none tracking-tight text-stone-200 transition-colors duration-200 group-hover:text-red-700 lg:text-6xl"
-                    >
-                      {item.key}
-                    </span>
-                    <div>
-                      <h3 className="mt-8 text-lg font-semibold tracking-tight text-stone-900">
-                        {titleText}
-                      </h3>
-                      <p className="mt-2 text-sm leading-relaxed text-stone-600">
-                        {descriptionText}
-                      </p>
-                    </div>
-                  </article>
+                    <article className="group flex h-full min-h-[220px] flex-col justify-between bg-white p-7 transition-colors duration-200 hover:bg-stone-50/90 lg:p-8">
+                      <span
+                        aria-hidden="true"
+                        className="select-none font-bold text-5xl leading-none tracking-tight text-stone-200 transition-colors duration-200 group-hover:text-red-700 lg:text-6xl"
+                      >
+                        {item.key}
+                      </span>
+                      <div>
+                        <h3 className="mt-8 text-lg font-semibold tracking-tight text-stone-900">
+                          {titleText}
+                        </h3>
+                        <p className="mt-2 text-sm leading-relaxed text-stone-600">
+                          {descriptionText}
+                        </p>
+                      </div>
+                    </article>
+                  </ScrollReveal>
                 );
               })}
-            </RevealOnScroll>
+            </div>
           ) : (
             <RevealOnScroll className="mt-6 border border-dashed border-[var(--border)] bg-white p-8">
               <p className="text-sm leading-6 text-[var(--gray)]">

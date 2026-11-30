@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { assetPath } from "@/lib/asset-path";
+import ScrollReveal from "@/components/ui/scroll-reveal";
 import type { PublicEvent } from "@/types/modules";
 
 export default function PublicEventsPage({
@@ -128,7 +129,7 @@ export default function PublicEventsPage({
         ) : (
           <section className="mt-10 pb-16" aria-label={t("title")}>
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {events.map((event) => {
+              {events.map((event, index) => {
                 const title = localized(event.title);
                 const location = localized(event.location);
                 const dateLabel = event.eventDate
@@ -139,48 +140,51 @@ export default function PublicEventsPage({
                 const description = localized(event.description);
 
                 return (
-                  <article
+                  <ScrollReveal
                     key={event.id}
-                    className="group flex flex-col overflow-hidden rounded-xl border border-stone-200 bg-white transition-all duration-200 hover:border-stone-300 hover:shadow-sm"
+                    className="h-full"
+                    delayMs={Math.min(index * 100, 300)}
                   >
-                    <div className="relative aspect-[16/10] w-full overflow-hidden bg-stone-100">
-                      {event.image?.url ? (
-                        <Image
-                          src={event.image.url}
-                          alt={localized(event.image.alt) || title}
-                          fill
-                          sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                          className="object-cover"
-                        />
-                      ) : null}
-                    </div>
+                    <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-stone-200 bg-white transition-all duration-200 hover:border-stone-300 hover:shadow-sm">
+                      <div className="relative aspect-[16/10] w-full overflow-hidden bg-stone-100">
+                        {event.image?.url ? (
+                          <Image
+                            src={event.image.url}
+                            alt={localized(event.image.alt) || title}
+                            fill
+                            sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                            className="object-cover"
+                          />
+                        ) : null}
+                      </div>
 
-                    <div className="flex flex-1 flex-col p-4">
-                      {(dateLabel || location) && (
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-red-700">
-                          {dateLabel ? (
-                            <time dateTime={event.eventDate ?? undefined}>
-                              {dateLabel}
-                            </time>
-                          ) : null}
-                          {dateLabel && location ? (
-                            <span aria-hidden="true"> · </span>
-                          ) : null}
-                          {location ? <span>{location}</span> : null}
-                        </p>
-                      )}
+                      <div className="flex flex-1 flex-col p-4">
+                        {(dateLabel || location) && (
+                          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-red-700">
+                            {dateLabel ? (
+                              <time dateTime={event.eventDate ?? undefined}>
+                                {dateLabel}
+                              </time>
+                            ) : null}
+                            {dateLabel && location ? (
+                              <span aria-hidden="true"> · </span>
+                            ) : null}
+                            {location ? <span>{location}</span> : null}
+                          </p>
+                        )}
 
-                      <h2 className="mt-2 line-clamp-2 text-lg font-bold leading-snug text-stone-900 transition-colors group-hover:text-red-700">
-                        {title}
-                      </h2>
+                        <h2 className="mt-2 line-clamp-2 text-lg font-bold leading-snug text-stone-900 transition-colors group-hover:text-red-700">
+                          {title}
+                        </h2>
 
-                      {description ? (
-                        <p className="mt-2 line-clamp-2 text-sm leading-6 text-stone-600">
-                          {description}
-                        </p>
-                      ) : null}
-                    </div>
-                  </article>
+                        {description ? (
+                          <p className="mt-2 line-clamp-2 text-sm leading-6 text-stone-600">
+                            {description}
+                          </p>
+                        ) : null}
+                      </div>
+                    </article>
+                  </ScrollReveal>
                 );
               })}
             </div>

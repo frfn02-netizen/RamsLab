@@ -2,6 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 
 import type { PublicHomepageVideo } from "@/types/modules";
 import { extractYouTubeId } from "@/lib/youtube";
+import ScrollReveal from "@/components/ui/scroll-reveal";
 import VideoCarousel, { type CmsVideoItem } from "./video-carousel";
 
 export interface VideoCarouselSectionProps {
@@ -46,21 +47,23 @@ export default async function HomeVideoSection({
       />
 
       <div className="relative mx-auto max-w-7xl px-6">
-        <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1fr)_minmax(16rem,24rem)] md:items-end md:gap-10">
-          <div>
-            <h2 className="mt-3 font-display text-3xl font-bold text-slate-900 md:text-4xl">
-              {t("title")}
-            </h2>
+        <ScrollReveal>
+          <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1fr)_minmax(16rem,24rem)] md:items-end md:gap-10">
+            <div>
+              <h2 className="mt-3 font-display text-3xl font-bold text-slate-900 md:text-4xl">
+                {t("title")}
+              </h2>
+            </div>
+            <p className="max-w-md text-sm leading-6 text-slate-600 md:justify-self-end">
+              {t("description")}
+            </p>
           </div>
-          <p className="max-w-md text-sm leading-6 text-slate-600 md:justify-self-end">
-            {t("description")}
-          </p>
-        </div>
+        </ScrollReveal>
       </div>
 
-      <div className="relative mt-8">
+      <ScrollReveal className="relative mt-8" delayMs={100}>
         <VideoCarousel videos={items} />
-      </div>
+      </ScrollReveal>
     </section>
   );
 }

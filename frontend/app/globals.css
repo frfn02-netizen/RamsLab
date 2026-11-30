@@ -555,6 +555,19 @@ body:has(.dashboard-shell) {
   }
 }
 
+/* ScrollReveal ships hidden markup. Without JavaScript nothing would ever
+   reveal it, so fall back to the visible state for script-disabled clients. */
+@media (scripting: none) {
+  /* No `transform` in this rule: the CSS minifier folds the individual
+     transform properties into `transform`, which cannot override Tailwind's
+     `translate`/`scale` utilities used by the hidden state. */
+  [data-scroll-reveal] {
+    opacity: 1 !important;
+    translate: 0 0 !important;
+    scale: 1 1 !important;
+  }
+}
+
 /* Shared public motion system. Server markup is visible without JS. */
 .reveal-on-scroll {
   opacity: 1;
@@ -563,7 +576,8 @@ body:has(.dashboard-shell) {
 
 .reveal-on-scroll.reveal-pending {
   opacity: 0;
-  transform: translateY(24px);
+  transform: translateY(40px) scale(0.95);
+  will-change: transform, opacity;
   transition:
     opacity 700ms cubic-bezier(0.22, 1, 0.36, 1),
     transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -572,7 +586,7 @@ body:has(.dashboard-shell) {
 
 .reveal-on-scroll.is-visible {
   opacity: 1;
-  transform: translateY(0);
+  transform: translateY(0) scale(1);
 }
 
 .reveal-on-scroll[data-reveal-children] {
@@ -592,12 +606,13 @@ body:has(.dashboard-shell) {
 
 .reveal-on-scroll[data-reveal-children].reveal-pending > * {
   opacity: 0;
-  transform: translateY(24px);
+  transform: translateY(40px) scale(0.95);
+  will-change: transform, opacity;
 }
 
 .reveal-on-scroll[data-reveal-children].is-visible > * {
   opacity: 1;
-  transform: translateY(0);
+  transform: translateY(0) scale(1);
 }
 
 .reveal-on-scroll[data-reveal-children].is-visible > .public-card-interaction {
@@ -661,11 +676,12 @@ body:has(.dashboard-shell) {
   .reveal-stagger-list
   > * {
   opacity: 0;
-  transform: translateY(24px);
+  transform: translateY(40px) scale(0.95);
+  will-change: transform, opacity;
 }
 .reveal-on-scroll[data-reveal-children].is-visible .reveal-stagger-list > * {
   opacity: 1;
-  transform: translateY(0);
+  transform: translateY(0) scale(1);
 }
 .reveal-on-scroll[data-reveal-children] .reveal-stagger-list > :nth-child(2) {
   transition-delay: calc(var(--reveal-delay, 0ms) + var(--reveal-stagger, 0ms));

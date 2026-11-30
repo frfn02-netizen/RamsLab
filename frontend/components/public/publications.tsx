@@ -17,6 +17,7 @@ import {
 } from "@/lib/public/publication-filters";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import CustomSelect from "@/components/ui/custom-select";
+import ScrollReveal from "@/components/ui/scroll-reveal";
 import type { Publication, PublicationFacets } from "@/types/modules";
 import PublicContainer from "./public-container";
 import { PublicError, PublicLoading } from "./public-states";
@@ -636,12 +637,14 @@ export default function Publications({
                 )}
               </div>
             ) : (
-              <PublicationTimeline
-                groups={groups}
-                t={t}
-                selectedPublicationId={selectedPublicationId}
-                onSelectPublication={setSelectedPublicationId}
-              />
+              <ScrollReveal>
+                <PublicationTimeline
+                  groups={groups}
+                  t={t}
+                  selectedPublicationId={selectedPublicationId}
+                  onSelectPublication={setSelectedPublicationId}
+                />
+              </ScrollReveal>
             )}
           </div>
         </div>

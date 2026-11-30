@@ -12,6 +12,7 @@ import type {
   PublicServiceProjectListResponse,
 } from "@/types/modules";
 import CustomSelect from "@/components/ui/custom-select";
+import ScrollReveal from "@/components/ui/scroll-reveal";
 import PageHero from "../page-hero";
 import PublicContainer from "../public-container";
 
@@ -420,7 +421,7 @@ function ProjectsSection({
             {t("projectsEmpty")}
           </p>
         ) : (
-          <>
+          <ScrollReveal className="space-y-4">
             <div className="hidden overflow-x-auto border border-[var(--border)] bg-white md:block">
               <table className="w-full min-w-[600px] text-left">
                 <thead className="border-b border-[var(--border)] bg-[var(--background-light)]">
@@ -525,7 +526,7 @@ function ProjectsSection({
                 </div>
               </div>
             )}
-          </>
+          </ScrollReveal>
         )}
       </div>
     </section>

@@ -18,6 +18,14 @@ type RevealOnScrollProps = {
 
 type RevealPhase = "idle" | "pending" | "visible";
 
+/**
+ * Legacy reveal used by the public sections that animate a whole grid of
+ * children one by one. It keeps server markup visible until hydration so
+ * above-the-fold content is never hidden from the first paint.
+ *
+ * The motion itself lives in `globals.css` (`.reveal-on-scroll`), which uses
+ * the same 40px + scale curve as `ScrollReveal`.
+ */
 export default function RevealOnScroll({
   children,
   className = "",
@@ -46,9 +54,12 @@ export default function RevealOnScroll({
         if (!entry?.isIntersecting) return;
 
         setPhase("visible");
+        // One-time trigger: stop watching so scrolling back up cannot re-hide.
+        observer.unobserve(node);
         observer.disconnect();
       },
-      { threshold },
+      // Trigger after the element clears the bottom fold, not while it grazes it.
+      { threshold, rootMargin: "0px 0px -90px 0px" },
     );
 
     observer.observe(node);
