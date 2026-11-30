@@ -24,8 +24,10 @@ import {
   isMailjetConfigured,
 } from "./lib/mailjet.js";
 import { getPrimaryFrontendOrigin, isProduction } from "./config/security.js";
+import { assertProductionEnvironment } from "./config/startup-validation.js";
 
 dotenv.config();
+assertProductionEnvironment();
 
 const PORT = Number(process.env.PORT) || 5000;
 

@@ -129,6 +129,111 @@ function isTimeoutError(error: unknown) {
   );
 }
 
+const MAX_LOGGED_ERRORS = 5;
+const MAX_LOGGED_TEXT = 300;
+const EMAIL_IN_TEXT = /[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+/g;
+
+interface MailjetMessageResult {
+  Status?: unknown;
+  Errors?: unknown;
+  To?: Array<{ MessageID?: unknown; MessageUUID?: unknown }>;
+}
+
+interface MailjetResponseBody {
+  Messages?: unknown;
+  ErrorCode?: unknown;
+  ErrorMessage?: unknown;
+  StatusCode?: unknown;
+}
+
+export interface SanitizedMailjetError {
+  errorCode?: string;
+  statusCode?: string;
+  errorMessage?: string;
+  errorRelatedTo?: string[];
+}
+
+function sanitizeLogText(value: unknown): string | undefined {
+  if (typeof value !== "string" && typeof value !== "number") return undefined;
+  const text = String(value)
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(EMAIL_IN_TEXT, "[redacted-email]")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!text) return undefined;
+  return text.length > MAX_LOGGED_TEXT
+    ? `${text.slice(0, MAX_LOGGED_TEXT)}…`
+    : text;
+}
+
+function sanitizeRelated(value: unknown): string[] | undefined {
+  const list = Array.isArray(value)
+    ? value
+    : value === undefined || value === null
+      ? []
+      : [value];
+  const cleaned = list
+    .map(sanitizeLogText)
+    .filter((entry): entry is string => Boolean(entry))
+    .slice(0, MAX_LOGGED_ERRORS);
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
+export function sanitizeMailjetErrors(
+  errors: unknown,
+): SanitizedMailjetError[] | undefined {
+  if (!Array.isArray(errors)) return undefined;
+
+  const sanitized = errors
+    .slice(0, MAX_LOGGED_ERRORS)
+    .map((entry) => {
+      const record =
+        typeof entry === "object" && entry !== null
+          ? (entry as Record<string, unknown>)
+          : {};
+      const related = sanitizeRelated(record.ErrorRelatedTo);
+      const item: SanitizedMailjetError = {};
+      const errorCode = sanitizeLogText(record.ErrorCode);
+      const statusCode = sanitizeLogText(record.StatusCode);
+      const errorMessage = sanitizeLogText(record.ErrorMessage);
+      if (errorCode) item.errorCode = errorCode;
+      if (statusCode) item.statusCode = statusCode;
+      if (errorMessage) item.errorMessage = errorMessage;
+      if (related) item.errorRelatedTo = related;
+      return item;
+    })
+    .filter((entry) => Object.keys(entry).length > 0);
+
+  return sanitized.length > 0 ? sanitized : undefined;
+}
+
+function sanitizeTopLevelError(
+  body: MailjetResponseBody | null,
+): SanitizedMailjetError | undefined {
+  if (!body) return undefined;
+  const errorCode = sanitizeLogText(body.ErrorCode);
+  const statusCode = sanitizeLogText(body.StatusCode);
+  const errorMessage = sanitizeLogText(body.ErrorMessage);
+  if (!errorCode && !statusCode && !errorMessage) return undefined;
+  return {
+    ...(errorCode ? { errorCode } : {}),
+    ...(statusCode ? { statusCode } : {}),
+    ...(errorMessage ? { errorMessage } : {}),
+  };
+}
+
+async function readJsonBody(
+  response: Response,
+): Promise<MailjetResponseBody | null> {
+  const raw = await response.text().catch(() => "");
+  if (!raw.trim()) return null;
+  try {
+    return JSON.parse(raw) as MailjetResponseBody;
+  } catch {
+    return null;
+  }
+}
+
 export async function sendEmail(
   message: TransactionalEmail,
 ): Promise<EmailSendResult> {
@@ -193,13 +298,24 @@ export async function sendEmail(
     return { sent: false, status: "failed", provider: "mailjet", reason };
   }
 
+  const body = await readJsonBody(response);
+
   if (!response.ok) {
     const reason = failureReasonForStatus(response.status);
+    const messages = body?.Messages;
+    const message = Array.isArray(messages)
+      ? (messages[0] as MailjetMessageResult | undefined)
+      : undefined;
+    const topLevelError = sanitizeTopLevelError(body);
+    const errors = sanitizeMailjetErrors(message?.Errors);
+
     console.error("Mailjet rejected a message", {
       provider: "mailjet",
       status: "failed",
       reason,
       httpStatus: response.status,
+      ...(topLevelError ? { error: topLevelError } : {}),
+      ...(errors ? { errors } : {}),
     });
     return {
       sent: false,
@@ -210,15 +326,8 @@ export async function sendEmail(
     };
   }
 
-  const body = (await response.json().catch(() => null)) as {
-    Messages?: Array<{
-      Status?: unknown;
-      To?: Array<{ MessageID?: unknown; MessageUUID?: unknown }>;
-    }>;
-  } | null;
-  const result = body?.Messages?.[0];
-  if (!result || result.Status !== "success") {
-    console.error("Mailjet returned an unexpected response", {
+  if (!body) {
+    console.error("Mailjet returned an unreadable response", {
       provider: "mailjet",
       status: "failed",
       reason: "invalid_response",
@@ -230,6 +339,32 @@ export async function sendEmail(
       provider: "mailjet",
       httpStatus: response.status,
       reason: "invalid_response",
+    };
+  }
+
+  const result = Array.isArray(body.Messages)
+    ? (body.Messages[0] as MailjetMessageResult | undefined)
+    : undefined;
+
+  if (result?.Status !== "success") {
+    const topLevelError = sanitizeTopLevelError(body);
+    const errors = sanitizeMailjetErrors(result?.Errors);
+
+    console.error("Mailjet returned an unsuccessful message status", {
+      provider: "mailjet",
+      status: "failed",
+      reason: "provider_error",
+      httpStatus: response.status,
+      messageStatus: sanitizeLogText(result?.Status) ?? null,
+      ...(topLevelError ? { error: topLevelError } : {}),
+      ...(errors ? { errors } : {}),
+    });
+    return {
+      sent: false,
+      status: "failed",
+      provider: "mailjet",
+      httpStatus: response.status,
+      reason: "provider_error",
     };
   }
 
@@ -240,6 +375,14 @@ export async function sendEmail(
       : typeof recipient?.MessageUUID === "string" && recipient.MessageUUID
         ? recipient.MessageUUID
         : undefined;
+
+  if (!providerMessageId) {
+    console.warn("Mailjet accepted a message without a tracking id", {
+      provider: "mailjet",
+      status: "accepted",
+      httpStatus: response.status,
+    });
+  }
 
   return {
     sent: true,

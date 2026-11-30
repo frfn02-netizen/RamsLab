@@ -221,4 +221,117 @@ describe("Mailjet client", () => {
     expect(JSON.stringify(diagnostics)).not.toContain(SECRET_KEY);
   });
 
+  it("logs per-message Errors and maps a 200 error to provider_error", async () => {
+    process.env.NODE_ENV = "production";
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    setMailjetTransportForTesting(async () =>
+      new Response(
+        JSON.stringify({
+          Messages: [
+            {
+              Status: "error",
+              Errors: [
+                {
+                  ErrorCode: "mj-0004",
+                  StatusCode: 400,
+                  ErrorMessage: `Recipient ${RECIPIENT} is invalid`,
+                  ErrorRelatedTo: ["To[0].Email"],
+                },
+              ],
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    await expect(
+      sendEmail({ to: RECIPIENT, subject: "Test", text: "Hello" }),
+    ).resolves.toMatchObject({
+      sent: false,
+      status: "failed",
+      reason: "provider_error",
+      httpStatus: 200,
+    });
+
+    expect(errorSpy).toHaveBeenCalledWith(
+      "Mailjet returned an unsuccessful message status",
+      expect.objectContaining({
+        provider: "mailjet",
+        reason: "provider_error",
+        httpStatus: 200,
+        messageStatus: "error",
+        errors: [
+          {
+            errorCode: "mj-0004",
+            statusCode: "400",
+            errorMessage: "Recipient [redacted-email] is invalid",
+            errorRelatedTo: ["To[0].Email"],
+          },
+        ],
+      }),
+    );
+  });
+
+  it("includes sanitized JSON details when Mailjet rejects a non-2xx response", async () => {
+    process.env.NODE_ENV = "production";
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    setMailjetTransportForTesting(async () =>
+      new Response(
+        JSON.stringify({
+          ErrorCode: "mj-0001",
+          StatusCode: 401,
+          ErrorMessage: "Authentication failed for the API credentials",
+        }),
+        { status: 401, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    await expect(
+      sendEmail({ to: RECIPIENT, subject: "Test", text: "Hello" }),
+    ).resolves.toMatchObject({
+      sent: false,
+      status: "failed",
+      reason: "authentication_failed",
+      httpStatus: 401,
+    });
+
+    expect(errorSpy).toHaveBeenCalledWith(
+      "Mailjet rejected a message",
+      expect.objectContaining({
+        reason: "authentication_failed",
+        httpStatus: 401,
+        error: {
+          errorCode: "mj-0001",
+          statusCode: "401",
+          errorMessage: "Authentication failed for the API credentials",
+        },
+      }),
+    );
+  });
+
+  it("warns when an accepted response omits tracking ids", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    setMailjetTransportForTesting(async () =>
+      new Response(
+        JSON.stringify({
+          Messages: [{ Status: "success", To: [{ Email: RECIPIENT }] }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    await expect(
+      sendEmail({ to: RECIPIENT, subject: "Test", text: "Hello" }),
+    ).resolves.toEqual({
+      sent: true,
+      status: "accepted",
+      provider: "mailjet",
+    });
+
+    expect(warnSpy).toHaveBeenCalledWith(
+      "Mailjet accepted a message without a tracking id",
+      { provider: "mailjet", status: "accepted", httpStatus: 200 },
+    );
+  });
 });
