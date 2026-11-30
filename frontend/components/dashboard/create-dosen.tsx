@@ -169,9 +169,7 @@ export default function CreateDosen() {
             </dt>
             <dd className="mt-1 flex flex-wrap items-center gap-3">
               <code className="rounded bg-white px-3 py-2 text-sm font-semibold text-[var(--rams-charcoal)]">
-                {showTemporaryPassword
-                  ? created.temporaryPassword
-                  : "••••••••"}
+                {showTemporaryPassword ? created.temporaryPassword : "••••••••"}
               </code>
               <Button
                 type="button"
@@ -185,9 +183,7 @@ export default function CreateDosen() {
                 variant="secondary"
                 onClick={() => setShowTemporaryPassword((current) => !current)}
               >
-                {showTemporaryPassword
-                  ? copy.hidePassword
-                  : copy.showPassword}
+                {showTemporaryPassword ? copy.hidePassword : copy.showPassword}
               </Button>
               <Button
                 type="button"
@@ -215,9 +211,7 @@ export default function CreateDosen() {
             disabled={regeneratingPassword}
             onClick={() => void regenerateTemporaryPassword()}
           >
-            {regeneratingPassword
-              ? copy.regenerating
-              : copy.regeneratePassword}
+            {regeneratingPassword ? copy.regenerating : copy.regeneratePassword}
           </Button>
         </div>
       </Card>

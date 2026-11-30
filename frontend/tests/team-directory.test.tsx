@@ -211,7 +211,9 @@ describe("People directory – categories and switching", () => {
       screen.queryByRole("button", { name: "Safety" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
-    expect(screen.queryByText("Filter by research area")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Filter by research area"),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText("Sort")).not.toBeInTheDocument();
   });
 
@@ -228,12 +230,8 @@ describe("People directory – categories and switching", () => {
     await renderDirectory();
 
     fireEvent.click(screen.getByRole("button", { name: "Graduate Students" }));
-    expect(
-      screen.getByRole("heading", { name: "PHD" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: "MASTER" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "PHD" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "MASTER" })).toBeInTheDocument();
     expect(screen.getByText("Phd Candidate")).toBeInTheDocument();
     expect(screen.getByText("Master Candidate")).toBeInTheDocument();
 
@@ -364,10 +362,7 @@ describe("People directory – cards", () => {
       expect(heading.className).toContain("text-sm");
       expect(heading.className).toContain("font-bold");
 
-      if (
-        label === "Undergraduate Students" ||
-        label === "Graduate Students"
-      ) {
+      if (label === "Undergraduate Students" || label === "Graduate Students") {
         expect(card.querySelector("p")).toBeNull();
       } else {
         const role = card.querySelector("p")!;
@@ -432,14 +427,12 @@ describe("People directory – cards", () => {
 
     const masterLink = screen.getByRole("link", { name: "Master Candidate" });
     expect(masterLink).toHaveAttribute("href", "/team/master-1");
-    expect(masterLink.closest("article")!.querySelectorAll("p")).toHaveLength(0);
+    expect(masterLink.closest("article")!.querySelectorAll("p")).toHaveLength(
+      0,
+    );
 
-    expect(
-      screen.getByRole("heading", { name: "PHD" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: "MASTER" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "PHD" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "MASTER" })).toBeInTheDocument();
 
     const grid = phdCard.parentElement!;
     expect(grid.className).toContain("lg:grid-cols-5");
@@ -475,9 +468,7 @@ describe("People directory – cards", () => {
     expect(count.className).toContain("tabular-nums");
     expect(count.className).toContain("text-stone-400");
 
-    expect(
-      screen.getByRole("heading", { name: "MASTER" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "MASTER" })).toBeInTheDocument();
   });
 
   it("renders 1:1 fallback frames and clickable names for students", async () => {

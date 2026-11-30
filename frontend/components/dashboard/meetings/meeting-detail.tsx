@@ -20,10 +20,7 @@ import {
 import { formatBytes, formatTimeRange } from "@/lib/meetings/calendar";
 import { safeHttpUrl } from "@/lib/meetings/mode";
 import { getMeetingStatus, meetingStatusLabel } from "@/lib/meetings/status";
-import type {
-  Meeting,
-  MeetingUserSummary,
-} from "@/types/meetings";
+import type { Meeting, MeetingUserSummary } from "@/types/meetings";
 
 const PANEL =
   "rounded-xl border border-stone-200 bg-white shadow-[0_8px_22px_rgba(31,35,40,0.025)]";
@@ -428,7 +425,6 @@ export default function MeetingDetail({
             </div>
 
             <div className="mt-8 space-y-5">
-
               <section className={`${PANEL} px-5 py-5 sm:px-6 sm:py-6`}>
                 <div className="flex items-center gap-3 border-b border-stone-200 pb-4">
                   <Icon
@@ -758,9 +754,7 @@ export default function MeetingDetail({
                               </span>
                             </span>
                             <Badge
-                              tone={
-                                pic.role === "ADMIN" ? "red" : "neutral"
-                              }
+                              tone={pic.role === "ADMIN" ? "red" : "neutral"}
                             >
                               {pic.role}
                             </Badge>

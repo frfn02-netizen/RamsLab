@@ -13,9 +13,9 @@ describe("meetings routing redirects", () => {
     expect(sources).not.toContain("/en/meetings/:path*");
     expect(sources).not.toContain("/id/meetings");
     expect(sources).not.toContain("/id/meetings/:path*");
-    expect(
-      sources.some((source) => /meetings(?:\/|$)/.test(source)),
-    ).toBe(false);
+    expect(sources.some((source) => /meetings(?:\/|$)/.test(source))).toBe(
+      false,
+    );
   });
 
   it("still sends the legacy /schedule alias to the Meetings workspace", async () => {

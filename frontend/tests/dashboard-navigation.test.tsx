@@ -14,9 +14,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("next/image", () => ({
-  default: ({ alt }: { alt: string }) => (
-    <span role="img" aria-label={alt} />
-  ),
+  default: ({ alt }: { alt: string }) => <span role="img" aria-label={alt} />,
 }));
 
 vi.mock("@/components/providers/auth-providers", () => ({
@@ -59,7 +57,10 @@ describe("dashboard navigation", () => {
       ),
     ).toBe(true);
     expect(
-      isDashboardNavItemActive("/dashboard/meetings", "/dashboard/meetings/new"),
+      isDashboardNavItemActive(
+        "/dashboard/meetings",
+        "/dashboard/meetings/new",
+      ),
     ).toBe(false);
   });
 
@@ -72,9 +73,9 @@ describe("dashboard navigation", () => {
       "aria-current",
       "page",
     );
-    expect(
-      screen.getByRole("link", { name: "Dashboard" }),
-    ).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("link", { name: "Dashboard" })).not.toHaveAttribute(
+      "aria-current",
+    );
   });
 
   it("highlights only Dashboard on the dashboard root", () => {
@@ -86,8 +87,8 @@ describe("dashboard navigation", () => {
       "aria-current",
       "page",
     );
-    expect(
-      screen.getByRole("link", { name: "Meetings" }),
-    ).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("link", { name: "Meetings" })).not.toHaveAttribute(
+      "aria-current",
+    );
   });
 });

@@ -38,9 +38,7 @@ async function migrate() {
     },
   );
 
-  console.log(
-    `Deactivated ${result.modifiedCount} legacy STUDENT account(s).`,
-  );
+  console.log(`Deactivated ${result.modifiedCount} legacy STUDENT account(s).`);
 }
 
 migrate()

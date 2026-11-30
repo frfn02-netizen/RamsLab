@@ -128,11 +128,7 @@ export function authorizedLoginDestination(
     account.mustChangePassword ||
     !next ||
     !isSafeInternalPath(next) ||
-    !canAccessAuthenticatedPath(
-      account.role,
-      next,
-      account.permissions ?? [],
-    )
+    !canAccessAuthenticatedPath(account.role, next, account.permissions ?? [])
   ) {
     return fallback;
   }

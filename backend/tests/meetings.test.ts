@@ -260,7 +260,6 @@ describe("Meetings API", () => {
     expect(edited.status).toBe(200);
     expect(edited.body.data.meeting.picIds).toEqual([OTHER_DOSEN_ID]);
     expect(edited.body.data.meeting.additionalPics).toBeUndefined();
-
   });
 
   it("derives status and cancels explicitly", async () => {

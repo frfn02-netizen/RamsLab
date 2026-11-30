@@ -1167,9 +1167,7 @@ describe("legacy dashboard meeting routes", () => {
     expect(
       screen.getByText("No attachments were added to this meeting."),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText("No participants were added."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("No participants were added.")).toBeInTheDocument();
   });
 
   it("shows a not-found state when the API returns a calendar list for a meeting id", async () => {

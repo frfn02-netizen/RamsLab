@@ -34,7 +34,6 @@ export function collectProductionEnvironmentIssues(
   return issues;
 }
 
-
 export function assertProductionEnvironment(
   env: NodeJS.ProcessEnv = process.env,
 ): void {

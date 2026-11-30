@@ -138,7 +138,9 @@ describe("dashboard overview", () => {
     expect(panel).not.toBeNull();
 
     expect(
-      within(panel as HTMLElement).getByRole("link", { name: /View calendar/i }),
+      within(panel as HTMLElement).getByRole("link", {
+        name: /View calendar/i,
+      }),
     ).toHaveAttribute("href", "/dashboard/meetings/calendar");
     expect(
       within(panel as HTMLElement).getByRole("link", {
@@ -146,7 +148,9 @@ describe("dashboard overview", () => {
       }),
     ).toHaveAttribute("href", "/dashboard/meetings/new");
     expect(
-      within(panel as HTMLElement).getByRole("link", { name: /Open calendar/i }),
+      within(panel as HTMLElement).getByRole("link", {
+        name: /Open calendar/i,
+      }),
     ).toHaveAttribute("href", "/dashboard/meetings/calendar");
 
     const quickActions = screen

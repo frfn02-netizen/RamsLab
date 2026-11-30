@@ -33,14 +33,16 @@ vi.mock("@/components/public/public-container", () => ({
   }: {
     children?: ReactNode;
     className?: string;
-  }) => (
-    <div className={className}>{children}</div>
-  ),
+  }) => <div className={className}>{children}</div>,
 }));
 
 vi.mock("@/components/public/public-states", () => ({
-  PublicLoading: ({ label }: { label: string }) => <div role="status">{label}</div>,
-  PublicError: ({ message }: { message: string }) => <div role="alert">{message}</div>,
+  PublicLoading: ({ label }: { label: string }) => (
+    <div role="status">{label}</div>
+  ),
+  PublicError: ({ message }: { message: string }) => (
+    <div role="alert">{message}</div>
+  ),
 }));
 
 import AlumniProfile from "@/components/public/alumni-profile";

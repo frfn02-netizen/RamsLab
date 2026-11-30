@@ -31,26 +31,10 @@ router.get("/calendar", internalOnly, getMeetingCalendarController);
 router.get("/", internalOnly, getMeetingListController);
 router.post("/conflicts/check", internalOnly, checkConflictsController);
 router.get("/:id", internalOnly, getMeetingController);
-router.post(
-  "/",
-  meetingMutator,
-  createMeetingController,
-);
-router.patch(
-  "/:id",
-  meetingMutator,
-  updateMeetingController,
-);
-router.post(
-  "/:id/cancel",
-  meetingMutator,
-  cancelMeetingController,
-);
-router.delete(
-  "/:id",
-  meetingMutator,
-  deleteMeetingController,
-);
+router.post("/", meetingMutator, createMeetingController);
+router.patch("/:id", meetingMutator, updateMeetingController);
+router.post("/:id/cancel", meetingMutator, cancelMeetingController);
+router.delete("/:id", meetingMutator, deleteMeetingController);
 router.post(
   "/:id/attachments",
   meetingMutator,

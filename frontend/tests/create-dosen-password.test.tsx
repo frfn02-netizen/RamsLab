@@ -47,9 +47,7 @@ describe("create dosen temporary password", () => {
       expect(screen.getByText("Dosen created")).toBeInTheDocument(),
     );
     expect(screen.getByText("TempPass123!")).toBeInTheDocument();
-    expect(
-      screen.queryByText(/Onboarding email/i),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Onboarding email/i)).not.toBeInTheDocument();
     expect(createDosen).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
@@ -99,9 +97,7 @@ describe("create dosen temporary password", () => {
       expect.objectContaining({ isPublic: false }),
     );
     expect(screen.getByText("TempPass789!")).toBeInTheDocument();
-    expect(
-      screen.queryByText(/Onboarding email/i),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Onboarding email/i)).not.toBeInTheDocument();
     expect(notifyError).not.toHaveBeenCalled();
   });
 });

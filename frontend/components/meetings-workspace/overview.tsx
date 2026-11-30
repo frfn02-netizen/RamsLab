@@ -159,8 +159,7 @@ export default function MeetingsOverview({
   emptyAgendaLabel?: string;
 }) {
   const { user } = useAuth();
-  const canCreate =
-    canCreateOverride ?? canCreateMeetings(user?.role);
+  const canCreate = canCreateOverride ?? canCreateMeetings(user?.role);
   const canViewMine = user?.role === "ADMIN" || user?.role === "DOSEN";
   const [summary, setSummary] = useState<Summary>(EMPTY_SUMMARY);
   const [loading, setLoading] = useState(true);

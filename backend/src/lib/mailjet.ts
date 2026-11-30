@@ -79,9 +79,9 @@ function readConfiguration(): MailjetConfiguration {
 function isConfigured(config: MailjetConfiguration) {
   return Boolean(
     config.apiKey &&
-      config.secretKey &&
-      config.senderEmail &&
-      EMAIL_PATTERN.test(config.senderEmail),
+    config.secretKey &&
+    config.senderEmail &&
+    EMAIL_PATTERN.test(config.senderEmail),
   );
 }
 

@@ -117,9 +117,7 @@ describe("MemberCard – Vocational Intern additional info", () => {
     });
     render(<MemberCard member={member} roleFallback="Role" />);
 
-    const focus = screen.getByText(
-      "Reliability Engineering · Safety Systems",
-    );
+    const focus = screen.getByText("Reliability Engineering · Safety Systems");
     expect(focus.className).toContain("text-[11px]");
     expect(focus.className).toContain("text-stone-500");
     expect(focus.closest("article")!.querySelectorAll("li")).toHaveLength(0);

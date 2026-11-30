@@ -9,7 +9,11 @@ const OPTIONS = [
   { value: "admin", label: "Admin", description: "Manages accounts." },
 ];
 
-function Harness({ onChange = vi.fn() }: { onChange?: (value: string) => void }) {
+function Harness({
+  onChange = vi.fn(),
+}: {
+  onChange?: (value: string) => void;
+}) {
   const [value, setValue] = useState("dosen");
   return (
     <CustomSelect

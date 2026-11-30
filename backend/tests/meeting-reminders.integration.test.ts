@@ -556,7 +556,6 @@ describe("meeting reminder delivery", () => {
       lastFailureReason: "lease_expired",
     });
   });
-
 });
 
 describe("WhatsApp channel", () => {
@@ -569,10 +568,7 @@ describe("WhatsApp channel", () => {
     await run({ adapter });
 
     expect(messages.map((message) => message.recipient.userId).sort()).toEqual(
-      [
-        ORGANIZER_ID.toString(),
-        PARTICIPANT_ID.toString(),
-      ].sort(),
+      [ORGANIZER_ID.toString(), PARTICIPANT_ID.toString()].sort(),
     );
     expect(await deliveriesFor(meeting._id!)).toHaveLength(4);
   });

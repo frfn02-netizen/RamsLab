@@ -4,19 +4,19 @@ All paths below are relative to the backend API origin. Authenticated endpoints 
 
 ## Authenticated meeting endpoints
 
-| Method and path                                      | Purpose                                                                   | Authorization                                                                                          |
-| ---------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `GET /api/meetings/agenda`                           | Shared agenda list, with `from`, `to`, `limit`, and `offset` query values | Authenticated `ADMIN` or `DOSEN`                               |
-| `GET /api/meetings/calendar`                         | Calendar items for the requested range                                    | Authenticated `ADMIN` or `DOSEN`                               |
-| `GET /api/meetings`                                  | Meeting list with the existing list query contract                        | Authenticated `ADMIN` or `DOSEN`                                                              |
-| `POST /api/meetings/conflicts/check`                 | Validate a proposed time, PIC, and participant conflict set               | Authenticated `ADMIN` or `DOSEN`                                                              |
-| `GET /api/meetings/:id`                              | Authenticated detail                                                      | Authentication plus service-level detail access                                                        |
-| `POST /api/meetings`                                 | Create                                                                    | `ADMIN` or `DOSEN`                                                         |
-| `PATCH /api/meetings/:id`                            | Update                                                                    | `ADMIN`, or the `DOSEN` creator                                                                        |
-| `POST /api/meetings/:id/cancel`                      | Cancel with optional reason                                               | `ADMIN`, or the `DOSEN` creator                                                                        |
-| `DELETE /api/meetings/:id`                           | Delete                                                                    | `ADMIN`, or the `DOSEN` creator                                                                        |
-| `POST /api/meetings/:id/attachments`                 | Upload a meeting attachment                                               | `ADMIN`, or the `DOSEN` creator                                                                        |
-| `DELETE /api/meetings/:id/attachments/:attachmentId` | Delete an attachment                                                      | `ADMIN`, or the `DOSEN` creator                                                                        |
+| Method and path                                      | Purpose                                                                   | Authorization                                   |
+| ---------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------- |
+| `GET /api/meetings/agenda`                           | Shared agenda list, with `from`, `to`, `limit`, and `offset` query values | Authenticated `ADMIN` or `DOSEN`                |
+| `GET /api/meetings/calendar`                         | Calendar items for the requested range                                    | Authenticated `ADMIN` or `DOSEN`                |
+| `GET /api/meetings`                                  | Meeting list with the existing list query contract                        | Authenticated `ADMIN` or `DOSEN`                |
+| `POST /api/meetings/conflicts/check`                 | Validate a proposed time, PIC, and participant conflict set               | Authenticated `ADMIN` or `DOSEN`                |
+| `GET /api/meetings/:id`                              | Authenticated detail                                                      | Authentication plus service-level detail access |
+| `POST /api/meetings`                                 | Create                                                                    | `ADMIN` or `DOSEN`                              |
+| `PATCH /api/meetings/:id`                            | Update                                                                    | `ADMIN`, or the `DOSEN` creator                 |
+| `POST /api/meetings/:id/cancel`                      | Cancel with optional reason                                               | `ADMIN`, or the `DOSEN` creator                 |
+| `DELETE /api/meetings/:id`                           | Delete                                                                    | `ADMIN`, or the `DOSEN` creator                 |
+| `POST /api/meetings/:id/attachments`                 | Upload a meeting attachment                                               | `ADMIN`, or the `DOSEN` creator                 |
+| `DELETE /api/meetings/:id/attachments/:attachmentId` | Delete an attachment                                                      | `ADMIN`, or the `DOSEN` creator                 |
 
 The route-level permissions are only the first gate. The meeting service still checks creator ownership, role, persisted timestamps, and current account state.
 
@@ -90,8 +90,8 @@ The values above are a response shape example only. Do not use the placeholder I
 
 ## Reminder cron endpoint
 
-| Method and path | Header | Behavior |
-| --- | --- | --- |
+| Method and path                                                         | Header                               | Behavior                                                                               |
+| ----------------------------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------- |
 | `GET /api/cron/meeting-reminders` or `POST /api/cron/meeting-reminders` | `Authorization: Bearer $CRON_SECRET` | Sends the H-24 reminder to active internal users and records the atomic reminder state |
 
 The cron response includes scan, sent, failed, and skipped counts. The endpoint never exposes meeting data without the cron secret.
@@ -105,8 +105,8 @@ The cron response includes scan, sent, failed, and skipped counts. The endpoint 
 
 ## User directory endpoint
 
-| Method and path            | Purpose                                                    | Authorization          |
-| -------------------------- | ---------------------------------------------------------- | ---------------------- |
+| Method and path            | Purpose                                                    | Authorization                    |
+| -------------------------- | ---------------------------------------------------------- | -------------------------------- |
 | `GET /api/users/directory` | Internal user directory used for participant/PIC selection | Authenticated `ADMIN` or `DOSEN` |
 
 Agenda-coordinator endpoints and `agenda.manage` grants were removed with the legacy `STUDENT` role.

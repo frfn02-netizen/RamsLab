@@ -76,7 +76,9 @@ async function withoutInternalRecipientEmails(
       contact.email.trim().toLowerCase(),
     ),
   );
-  return emails.filter((email) => !internalEmails.has(email.trim().toLowerCase()));
+  return emails.filter(
+    (email) => !internalEmails.has(email.trim().toLowerCase()),
+  );
 }
 
 type MeetingDetailFields = {
@@ -172,8 +174,7 @@ async function assertValidParticipants(ids: ObjectId[]) {
     entries
       .filter(
         (entry) =>
-          entry.isActive &&
-          (entry.role === "ADMIN" || entry.role === "DOSEN"),
+          entry.isActive && (entry.role === "ADMIN" || entry.role === "DOSEN"),
       )
       .map((entry) => entry._id?.toString()),
   );
@@ -523,8 +524,7 @@ async function assertValidPics(ids: ObjectId[]) {
     entries
       .filter(
         (entry) =>
-          entry.isActive &&
-          (entry.role === "ADMIN" || entry.role === "DOSEN"),
+          entry.isActive && (entry.role === "ADMIN" || entry.role === "DOSEN"),
       )
       .map((entry) => entry._id?.toString()),
   );
@@ -745,9 +745,7 @@ export async function updateMeeting(
   const additionalReminderEmails =
     input.additionalReminderEmails === undefined
       ? existing.additionalReminderEmails
-      : await withoutInternalRecipientEmails(
-          input.additionalReminderEmails,
-        );
+      : await withoutInternalRecipientEmails(input.additionalReminderEmails);
   const candidate = normalizeMeetingDetails({
     ...existing,
     title: input.title ?? existing.title,

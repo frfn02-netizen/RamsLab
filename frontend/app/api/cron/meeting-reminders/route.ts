@@ -28,7 +28,8 @@ async function forwardReminderRun(request: NextRequest) {
       status: response.status,
       headers: {
         "Cache-Control": "no-store",
-        "Content-Type": response.headers.get("content-type") ?? "application/json",
+        "Content-Type":
+          response.headers.get("content-type") ?? "application/json",
       },
     });
   } catch {

@@ -35,9 +35,9 @@ const originalObserver = globalThis.IntersectionObserver;
 const originalMatchMedia = window.matchMedia;
 
 function reveal() {
-  const node = screen.getByText("Section body").closest<HTMLElement>(
-    "[data-scroll-reveal]",
-  );
+  const node = screen
+    .getByText("Section body")
+    .closest<HTMLElement>("[data-scroll-reveal]");
   if (!node) throw new Error("ScrollReveal wrapper was not rendered");
   return node;
 }

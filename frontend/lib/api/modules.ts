@@ -5,10 +5,7 @@ import {
   type ApiRequestOptions,
 } from "./client";
 import { ApiError } from "./errors";
-import type {
-  InternalAccountInput,
-  InternalAccountResult,
-} from "@/types/auth";
+import type { InternalAccountInput, InternalAccountResult } from "@/types/auth";
 import type {
   Dosen,
   DosenCreateInput,
@@ -61,9 +58,7 @@ import type {
   HomepageVideoUpdateInput,
   PublicHomepageVideo,
 } from "@/types/modules";
-import type {
-  AdminPasswordResetResult,
-} from "@/types/auth";
+import type { AdminPasswordResetResult } from "@/types/auth";
 import type {
   SiteContentAdminEnvelope,
   SiteContentKey,
@@ -110,13 +105,10 @@ export const createInternalAccount = (input: InternalAccountInput) =>
   });
 
 export const setDosenAccountActive = (id: string, isActive: boolean) =>
-  apiRequest<{ isActive: boolean }>(
-    `/dosen/${encodeURIComponent(id)}/access`,
-    {
-      method: "PATCH",
-      body: JSON.stringify({ isActive }),
-    },
-  );
+  apiRequest<{ isActive: boolean }>(`/dosen/${encodeURIComponent(id)}/access`, {
+    method: "PATCH",
+    body: JSON.stringify({ isActive }),
+  });
 export const updateDosen = (id: string, input: DosenUpdateInput) =>
   apiRequest<Dosen>(`/dosen/${encodeURIComponent(id)}`, {
     method: "PATCH",

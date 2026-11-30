@@ -69,9 +69,7 @@ describe("add internal account", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
     await waitFor(() =>
-      expect(
-        screen.getByText("Internal account created"),
-      ).toBeInTheDocument(),
+      expect(screen.getByText("Internal account created")).toBeInTheDocument(),
     );
     expect(createInternalAccount).toHaveBeenCalledWith({
       fullName: "Lab Staff",
@@ -86,10 +84,10 @@ describe("add internal account", () => {
     expect(notifyError).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Copy password" }));
-    await waitFor(() => expect(clipboardWrite).toHaveBeenCalledWith("OneTimePass123!"));
-    expect(
-      screen.getByRole("button", { name: "Copied" }),
-    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(clipboardWrite).toHaveBeenCalledWith("OneTimePass123!"),
+    );
+    expect(screen.getByRole("button", { name: "Copied" })).toBeInTheDocument();
   });
 
   it("reports API errors without closing the form", async () => {

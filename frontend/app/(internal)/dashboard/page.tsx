@@ -419,7 +419,9 @@ function UpcomingMeetings({
       eyebrow="Workspace"
       title="Upcoming Meetings"
       action={
-        <SectionLink href="/dashboard/meetings/calendar">View calendar</SectionLink>
+        <SectionLink href="/dashboard/meetings/calendar">
+          View calendar
+        </SectionLink>
       }
       className="lg:col-span-7"
     >
@@ -445,8 +447,12 @@ function UpcomingMeetings({
             Schedule the next research conversation when you are ready.
           </p>
           <div className="mt-4 flex justify-center gap-2">
-            <SectionLink href="/dashboard/meetings/new">Schedule meeting</SectionLink>
-            <SectionLink href="/dashboard/meetings/calendar">Open calendar</SectionLink>
+            <SectionLink href="/dashboard/meetings/new">
+              Schedule meeting
+            </SectionLink>
+            <SectionLink href="/dashboard/meetings/calendar">
+              Open calendar
+            </SectionLink>
           </div>
         </div>
       ) : (

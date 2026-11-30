@@ -371,7 +371,8 @@ export async function createDosenController(req: Request, res: Response) {
 
     if (
       error?.code === 11000 ||
-      (error instanceof Error && error.message === "Email is already registered")
+      (error instanceof Error &&
+        error.message === "Email is already registered")
     ) {
       return res.status(409).json({
         success: false,

@@ -455,8 +455,7 @@ export default function MyMeetings({
   canCreateOverride?: boolean;
 }) {
   const { user } = useAuth();
-  const canCreate =
-    canCreateOverride ?? canCreateMeetings(user?.role);
+  const canCreate = canCreateOverride ?? canCreateMeetings(user?.role);
   const [groups, setGroups] = useState<MeetingGroup>({
     all: [],
     upcoming: [],
@@ -753,9 +752,7 @@ export default function MyMeetings({
                     <CustomSelect
                       ariaLabel="Meeting time filter"
                       value={timeFilter}
-                      onChange={(next) =>
-                        setTimeFilter(next as TimeFilter)
-                      }
+                      onChange={(next) => setTimeFilter(next as TimeFilter)}
                       options={[
                         { value: "all", label: "All time" },
                         { value: "month", label: "This month" },

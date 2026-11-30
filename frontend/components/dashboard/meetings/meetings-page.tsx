@@ -74,8 +74,7 @@ export default function MeetingsPage({
   canCreateOverride?: boolean;
 }) {
   const { user } = useAuth();
-  const canCreate =
-    canCreateOverride ?? canCreateMeetings(user?.role);
+  const canCreate = canCreateOverride ?? canCreateMeetings(user?.role);
   const [cursor, setCursor] = useState(
     () => new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   );

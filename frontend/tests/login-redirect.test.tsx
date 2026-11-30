@@ -70,9 +70,7 @@ describe("already-authenticated login redirect", () => {
 
     render(<LoginPage />);
 
-    await waitFor(() =>
-      expect(replace).toHaveBeenCalledWith("/meetings/mine"),
-    );
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/meetings/mine"));
   });
 
   it("rejects external redirect targets and falls back by role", async () => {

@@ -7,7 +7,12 @@ import app from "../src/app.js";
 import { connectDatabase } from "../src/config/database.js";
 import { getDosenCollection } from "../src/modules/dosen/dosen.repository.js";
 import { getUsersCollection } from "../src/modules/users/user.repository.js";
-import { ensureTestUsers, signTestToken, TEST_ADMIN_USER_ID, TEST_DOSEN_USER_ID } from "./auth-fixture.js";
+import {
+  ensureTestUsers,
+  signTestToken,
+  TEST_ADMIN_USER_ID,
+  TEST_DOSEN_USER_ID,
+} from "./auth-fixture.js";
 
 const EMAIL_PREFIX = "vitest.internal.";
 let tag = 0;
@@ -28,7 +33,9 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await getUsersCollection().deleteMany({ email: { $regex: `^${EMAIL_PREFIX}` } });
+  await getUsersCollection().deleteMany({
+    email: { $regex: `^${EMAIL_PREFIX}` },
+  });
 });
 
 describe("internal account provisioning", () => {
@@ -62,7 +69,9 @@ describe("internal account provisioning", () => {
       ),
     ).toBe(true);
 
-    expect(await getDosenCollection().findOne({ userId: new ObjectId(user!._id) })).toBeNull();
+    expect(
+      await getDosenCollection().findOne({ userId: new ObjectId(user!._id) }),
+    ).toBeNull();
   });
 
   it("creates an ADMIN account", async () => {

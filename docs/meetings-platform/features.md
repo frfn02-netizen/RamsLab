@@ -63,11 +63,11 @@ The relevant permissions include meeting read/create/manage-own and meeting dire
 
 This is the backend's current permission model, not a proposed product policy.
 
-| Role      | Shared agenda and calendar route | Default meeting permissions                                                                             | Meeting-specific notes                                                                                      |
-| --------- | -------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `ADMIN`   | Yes                              | All non-grant permissions, including meeting read/create/manage-own and directory read                  | Can administer meeting records and ownership according to the service rules                                |
-| `DOSEN`   | Yes                              | `meetings.access`, `meetings.read`, `meetings.create`, `meetings.manage-own`, `meetings.directory.read` | Normal owner/creator workflow; can mutate own meetings                                                      |
-| `ALUMNI`  | No                               | No default meeting permissions                                                                          | Not an internal meeting directory/PIC role                                                                  |
+| Role     | Shared agenda and calendar route | Default meeting permissions                                                                             | Meeting-specific notes                                                      |
+| -------- | -------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `ADMIN`  | Yes                              | All non-grant permissions, including meeting read/create/manage-own and directory read                  | Can administer meeting records and ownership according to the service rules |
+| `DOSEN`  | Yes                              | `meetings.access`, `meetings.read`, `meetings.create`, `meetings.manage-own`, `meetings.directory.read` | Normal owner/creator workflow; can mutate own meetings                      |
+| `ALUMNI` | No                               | No default meeting permissions                                                                          | Not an internal meeting directory/PIC role                                  |
 
 The shared agenda and calendar routes accept `ADMIN` and `DOSEN` directly. List, create, conflict, update, cancel, and attachment operations also apply service-level ownership and cancellation rules.
 

@@ -124,10 +124,10 @@ describe("Mailjet client", () => {
       provider: "mailjet",
     });
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(infoSpy).toHaveBeenCalledWith(
-      "Mailjet dry run: message not sent",
-      { recipients: [RECIPIENT], subject: "Dry run" },
-    );
+    expect(infoSpy).toHaveBeenCalledWith("Mailjet dry run: message not sent", {
+      recipients: [RECIPIENT],
+      subject: "Dry run",
+    });
   });
 
   it("honors MAILJET_DRY_RUN outside the test environment", async () => {
@@ -148,8 +148,8 @@ describe("Mailjet client", () => {
   });
 
   it("maps provider HTTP failures to sanitized reasons", async () => {
-    setMailjetTransportForTesting(async () =>
-      new Response("upstream error", { status: 503 }),
+    setMailjetTransportForTesting(
+      async () => new Response("upstream error", { status: 503 }),
     );
     await expect(
       sendEmail({ to: RECIPIENT, subject: "Test", text: "Hello" }),
@@ -160,8 +160,8 @@ describe("Mailjet client", () => {
       httpStatus: 503,
     });
 
-    setMailjetTransportForTesting(async () =>
-      new Response("unauthorized", { status: 401 }),
+    setMailjetTransportForTesting(
+      async () => new Response("unauthorized", { status: 401 }),
     );
     await expect(
       sendEmail({ to: RECIPIENT, subject: "Test", text: "Hello" }),
@@ -224,25 +224,26 @@ describe("Mailjet client", () => {
   it("logs per-message Errors and maps a 200 error to provider_error", async () => {
     process.env.NODE_ENV = "production";
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    setMailjetTransportForTesting(async () =>
-      new Response(
-        JSON.stringify({
-          Messages: [
-            {
-              Status: "error",
-              Errors: [
-                {
-                  ErrorCode: "mj-0004",
-                  StatusCode: 400,
-                  ErrorMessage: `Recipient ${RECIPIENT} is invalid`,
-                  ErrorRelatedTo: ["To[0].Email"],
-                },
-              ],
-            },
-          ],
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
+    setMailjetTransportForTesting(
+      async () =>
+        new Response(
+          JSON.stringify({
+            Messages: [
+              {
+                Status: "error",
+                Errors: [
+                  {
+                    ErrorCode: "mj-0004",
+                    StatusCode: 400,
+                    ErrorMessage: `Recipient ${RECIPIENT} is invalid`,
+                    ErrorRelatedTo: ["To[0].Email"],
+                  },
+                ],
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
     );
 
     await expect(
@@ -276,15 +277,16 @@ describe("Mailjet client", () => {
   it("includes sanitized JSON details when Mailjet rejects a non-2xx response", async () => {
     process.env.NODE_ENV = "production";
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    setMailjetTransportForTesting(async () =>
-      new Response(
-        JSON.stringify({
-          ErrorCode: "mj-0001",
-          StatusCode: 401,
-          ErrorMessage: "Authentication failed for the API credentials",
-        }),
-        { status: 401, headers: { "Content-Type": "application/json" } },
-      ),
+    setMailjetTransportForTesting(
+      async () =>
+        new Response(
+          JSON.stringify({
+            ErrorCode: "mj-0001",
+            StatusCode: 401,
+            ErrorMessage: "Authentication failed for the API credentials",
+          }),
+          { status: 401, headers: { "Content-Type": "application/json" } },
+        ),
     );
 
     await expect(
@@ -312,13 +314,14 @@ describe("Mailjet client", () => {
 
   it("warns when an accepted response omits tracking ids", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    setMailjetTransportForTesting(async () =>
-      new Response(
-        JSON.stringify({
-          Messages: [{ Status: "success", To: [{ Email: RECIPIENT }] }],
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
+    setMailjetTransportForTesting(
+      async () =>
+        new Response(
+          JSON.stringify({
+            Messages: [{ Status: "success", To: [{ Email: RECIPIENT }] }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
     );
 
     await expect(

@@ -7,7 +7,7 @@ The platform is split into two npm applications:
 | Component   | Location           | Runtime entry point         | Responsibility                                                                                                                      |
 | ----------- | ------------------ | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | Backend API | `backend/`         | `src/server.ts`             | Express routes, authentication, authorization, meeting services, MongoDB repositories, reminders, email, and Cloudinary integration |
-| Frontend    | `frontend/`        | Next.js app router          | Authenticated meeting workspace, shared agenda UI, forms, calendar views, and route guards                                         |
+| Frontend    | `frontend/`        | Next.js app router          | Authenticated meeting workspace, shared agenda UI, forms, calendar views, and route guards                                          |
 | Database    | configured MongoDB | `MONGODB_URI` and `DB_NAME` | Users, meetings, reminder deliveries, and the rest of the RAMS data model                                                           |
 
 The API starts only after connecting to MongoDB and creating application indexes. The frontend defaults its API client to `http://localhost:5000/api` unless `NEXT_PUBLIC_API_URL` is configured.

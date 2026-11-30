@@ -46,7 +46,11 @@ async function clearResetState() {
   await getAuthAuditCollection().deleteMany({ targetUserId: { $in: ids } });
 }
 
-async function seedResetToken(rawToken: string, userId: string, expiresInMs = 60_000) {
+async function seedResetToken(
+  rawToken: string,
+  userId: string,
+  expiresInMs = 60_000,
+) {
   await getPasswordResetTokensCollection().insertOne({
     userId: new ObjectId(userId),
     tokenHash: hashPasswordResetToken(rawToken),

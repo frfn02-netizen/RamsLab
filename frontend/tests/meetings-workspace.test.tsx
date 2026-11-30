@@ -185,7 +185,7 @@ describe("meetings workspace shell", () => {
       email: "dosen@example.com",
       role: "DOSEN",
       isActive: true,
-      };
+    };
 
     render(
       <MeetingsWorkspaceShell>
@@ -221,9 +221,10 @@ describe("meetings workspace shell", () => {
       new Set(["/meetings", "/meetings/calendar", "/meetings/mine"]),
     );
     expect(hrefs).not.toContain("/dashboard/meetings");
-    expect(
-      screen.getByRole("link", { name: /^Overview/ }),
-    ).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: /^Overview/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   it("shows the dashboard exit only for administrators", () => {
@@ -419,7 +420,7 @@ describe("meetings workspace guard", () => {
       email: "alumni@example.com",
       role: "ALUMNI",
       isActive: true,
-      };
+    };
     state.pathname = "/meetings/calendar";
 
     render(
@@ -442,7 +443,7 @@ describe("meetings workspace guard", () => {
       isActive: true,
       fullName: "Budi Santoso",
       mustChangePassword: true,
-      };
+    };
 
     render(
       <MeetingsWorkspaceGuard>
@@ -634,9 +635,7 @@ describe("meetings workspace overview", () => {
 
     expect(await screen.findByText("Meetings this month")).toBeInTheDocument();
     expect(screen.getByText("Still upcoming")).toBeInTheDocument();
-    expect(
-      screen.queryByText("Scheduled this month"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Scheduled this month")).not.toBeInTheDocument();
     expect(screen.queryByText("On the agenda")).not.toBeInTheDocument();
 
     const summary = screen.getByLabelText("Meeting summary");
@@ -1028,5 +1027,4 @@ describe("my meetings", () => {
       expect.stringMatching(/^\/dashboard\/meetings\/new/),
     );
   });
-
 });

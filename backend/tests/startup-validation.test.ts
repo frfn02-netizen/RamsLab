@@ -13,7 +13,9 @@ describe("production environment validation", () => {
     expect(
       collectProductionEnvironmentIssues({ NODE_ENV: "development" }),
     ).toEqual([]);
-    expect(collectProductionEnvironmentIssues({ NODE_ENV: "test" })).toEqual([]);
+    expect(collectProductionEnvironmentIssues({ NODE_ENV: "test" })).toEqual(
+      [],
+    );
     expect(collectProductionEnvironmentIssues({})).toEqual([]);
   });
 

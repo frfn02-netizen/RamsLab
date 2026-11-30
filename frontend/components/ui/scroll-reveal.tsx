@@ -3,10 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export type ScrollRevealVariant =
-  | "fade-up"
-  | "fade-in"
-  | "slide-left"
-  | "slide-right";
+  "fade-up" | "fade-in" | "slide-left" | "slide-right";
 
 type ScrollRevealProps = {
   children: ReactNode;

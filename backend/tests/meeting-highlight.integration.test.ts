@@ -77,7 +77,6 @@ beforeAll(async () => {
     });
   expect(publicMeeting.status).toBe(201);
   publicMeetingId = publicMeeting.body.data.meeting._id;
-
 });
 
 afterAll(async () => {

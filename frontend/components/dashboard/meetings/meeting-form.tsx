@@ -777,9 +777,7 @@ export default function MeetingForm({
                   id="meeting-mode"
                   value={form.mode}
                   ariaDescribedby="meeting-mode-help"
-                  onChange={(next) =>
-                    update("mode", next as MeetingMode | "")
-                  }
+                  onChange={(next) => update("mode", next as MeetingMode | "")}
                   options={[
                     ...(!id || allowLegacyMode
                       ? [

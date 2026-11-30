@@ -8,7 +8,11 @@ import { connectDatabase } from "../src/config/database.js";
 import { getDosenCollection } from "../src/modules/dosen/dosen.repository.js";
 import { getUsersCollection } from "../src/modules/users/user.repository.js";
 import { setMailjetTransportForTesting } from "../src/lib/mailjet.js";
-import { ensureTestUsers, signTestToken, TEST_ADMIN_USER_ID } from "./auth-fixture.js";
+import {
+  ensureTestUsers,
+  signTestToken,
+  TEST_ADMIN_USER_ID,
+} from "./auth-fixture.js";
 
 const EMPLOYEE_PREFIX = "vitest-lecturer";
 const EMAIL_PREFIX = "vitest.lecturer.";
@@ -38,8 +42,6 @@ beforeAll(async () => {
   await ensureTestUsers();
   adminToken = signTestToken(TEST_ADMIN_USER_ID, "ADMIN");
 });
-
-
 
 afterAll(async () => {
   await getDosenCollection().deleteMany({
@@ -107,9 +109,7 @@ describe("Dosen provisioning", () => {
     expect(response.status).toBe(400);
     expect(response.body.message).toBe("One or more publications do not exist");
     expect(await getUsersCollection().findOne({ email })).toBeNull();
-    expect(
-      await getDosenCollection().findOne({ employeeId }),
-    ).toBeNull();
+    expect(await getDosenCollection().findOne({ employeeId })).toBeNull();
   });
 
   it("rejects a duplicate employeeId before creating an account", async () => {
@@ -128,7 +128,9 @@ describe("Dosen provisioning", () => {
       .send(lecturerPayload(secondEmail, employeeId));
 
     expect(duplicate.status).toBe(409);
-    expect(await getUsersCollection().findOne({ email: secondEmail })).toBeNull();
+    expect(
+      await getUsersCollection().findOne({ email: secondEmail }),
+    ).toBeNull();
   });
 
   it("toggles login access without removing the profile", async () => {
