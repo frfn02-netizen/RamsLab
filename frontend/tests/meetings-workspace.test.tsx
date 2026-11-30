@@ -467,6 +467,30 @@ describe("meetings workspace guard", () => {
     expect(state.replace).not.toHaveBeenCalled();
   });
 
+  it("keeps DOSEN on /meetings without bouncing through /login or /dashboard", async () => {
+    state.pathname = "/meetings";
+    state.user = {
+      id: "user-1",
+      email: "dosen@example.com",
+      role: "DOSEN",
+      isActive: true,
+      fullName: "Budi Santoso",
+    };
+
+    render(
+      <MeetingsWorkspaceGuard>
+        <div>Protected</div>
+      </MeetingsWorkspaceGuard>,
+    );
+
+    expect(await screen.findByText("Protected")).toBeInTheDocument();
+    expect(state.replace).not.toHaveBeenCalled();
+    expect(state.replace).not.toHaveBeenCalledWith(
+      expect.stringContaining("/login"),
+    );
+    expect(state.replace).not.toHaveBeenCalledWith("/dashboard");
+  });
+
   it("admits administrators", () => {
     state.user = {
       id: "admin-1",

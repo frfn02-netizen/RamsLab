@@ -97,12 +97,19 @@ describe("proxy middleware – alumni detail IDs go through i18n", () => {
 });
 
 describe("proxy middleware – private meetings", () => {
-  it("redirects unauthenticated meetings requests to login with a safe callback", () => {
+  it("leaves unauthenticated meetings requests to the client guard", () => {
     const response = proxy(makeRequest("/meetings/calendar"));
 
-    expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toContain(
-      "/login?callbackUrl=%2Fmeetings%2Fcalendar",
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("x-intl-middleware")).toBeNull();
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+
+  it("rewrites unauthenticated localized meetings URLs to the private workspace", () => {
+    const response = proxy(makeRequest("/id/meetings/calendar"));
+
+    expect(response.headers.get("x-middleware-rewrite")).toContain(
+      "/meetings/calendar",
     );
   });
 

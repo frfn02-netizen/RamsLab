@@ -24,7 +24,6 @@ const PRIVATE_ALUMNI_PATHS = [
 
 const RAMS_LAB_PREFIX = "/rams-lab";
 const BASE_PATH = process.env.BASE_PATH || "";
-const AUTH_COOKIE_NAME = "rams_access_token";
 
 const intlMiddleware = createMiddleware(routing);
 
@@ -84,15 +83,6 @@ export default function proxy(request: NextRequest) {
 
   if (!isNativeRamsLabMode && hasPrefix(pathname, RAMS_LAB_PREFIX)) {
     return rewriteRamsLab(request);
-  }
-
-  if (isMeetingsPath(pathname) && !request.cookies.has(AUTH_COOKIE_NAME)) {
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = "/login";
-    loginUrl.search = `?callbackUrl=${encodeURIComponent(
-      `${meetingsCallbackPath(pathname)}${request.nextUrl.search}`,
-    )}`;
-    return NextResponse.redirect(loginUrl);
   }
 
   if (/^\/(en|id)\/meetings(?:\/|$)/.test(pathname)) {
