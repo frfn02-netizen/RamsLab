@@ -43,39 +43,30 @@ single trigger for reminder delivery: it runs the delivery cycle, which
 reconciles scheduled deliveries, claims each one atomically, and records the
 outcome. There is no in-process scheduler and no interval loop.
 
-Reminders are implemented as an isolated module under `src/modules/meeting-reminders/`. A vendor-neutral channel adapter selects email or WhatsApp. The email adapter uses the same Mailjet client as password reset; the WhatsApp channel uses the Meta WhatsApp Cloud API when the access token and phone number ID are configured.
+Reminders are implemented as an isolated module under `src/modules/meeting-reminders/`. They are delivered by email through the same Mailjet client used for transactional email; there is no other channel.
 
 ```env
-MEETING_REMINDER_CHANNEL=email
-MEETING_REMINDER_CONTRACT_LEGACY_INDEXES=false
 MEETING_REMINDER_POLL_MS=60000
 MEETING_REMINDER_TIMEZONE=Asia/Jakarta
 MEETING_REMINDER_MAX_ATTEMPTS=4
 MEETING_REMINDER_LEASE_MS=120000
 MEETING_REMINDER_RETRY_BASE_MS=60000
 MEETING_REMINDER_RETRY_CAP_MS=900000
-META_WHATSAPP_ACCESS_TOKEN=
-META_WHATSAPP_PHONE_NUMBER_ID=
-META_WHATSAPP_WABA_ID=
-META_GRAPH_API_VERSION=v23.0
 ```
 
 Behavior:
 
 - Reminders are sent 24 hours and 1 hour before `startAt`.
 - First attempts use grace windows of 60 minutes and 10 minutes respectively.
-- Recipients are `createdBy` and internal `participantIds`. Active `ADMIN` and `DOSEN` accounts are eligible. PIC fields never add recipients, and external participants are excluded.
-- EMAIL and WHATSAPP recipients are limited to active `ADMIN` and `DOSEN` accounts.
-- WhatsApp delivery requires an international E.164 number, active consent, and a stored consent number that matches the current number. Revoked consent cancels pending deliveries.
-- The Meta transport sends a template message to `/{PHONE_NUMBER_ID}/messages` with the recipient number in international format without the leading `+`.
+- Recipients are `createdBy`, internal `participantIds`, and the meeting's additional reminder emails. Active `ADMIN` and `DOSEN` accounts are eligible. PIC fields never add recipients, and external participants are excluded.
 - Dates are rendered in `Asia/Jakarta`.
 - No reminder is sent at or after the meeting start.
 - Rescheduling creates reminders for the new time, preserves sent history, and cancels obsolete pending reminders.
 - Cancelling a meeting cancels pending reminders. No cancellation message is sent.
 - Hard-deleted meetings are handled by orphan cleanup.
-- The cron endpoint runs the delivery cycle. Multiple API instances are supported through a channel-aware unique delivery index, atomic per-delivery claims, and a shared channel lease.
-- The default startup migration expands to channel-aware indexes and keeps legacy indexes. Contracting legacy indexes requires `MEETING_REMINDER_CONTRACT_LEGACY_INDEXES=true` in a coordinated maintenance window.
-- When the selected adapter is unconfigured, the cycle performs lease expiry and obsolete-delivery cleanup but does not dispatch.
+- The cron endpoint runs the delivery cycle. Multiple API instances are supported through a unique delivery index and atomic per-delivery claims.
+- Startup ensures the reminder delivery indexes exist and drops obsolete index names.
+- When Mailjet is not configured, the cycle expires sending leases and cleans up obsolete deliveries but does not dispatch.
 
 Delivery status:
 
@@ -83,26 +74,7 @@ Delivery status:
 - Known transient failures retry with exponential backoff up to 4 attempts.
 - Ambiguous outcomes after transmission (timeouts, connection loss, invalid responses, 5xx where acceptance cannot be ruled out) become `unknown` and are not automatically retried.
 - Expired `sending` leases become `unknown` for operator review.
-- Exactly-once delivery is not guaranteed. Final consent, account, and meeting checks run immediately before the adapter call, but a small race remains between that check and the external provider request. An already-started external request cannot be transactionally cancelled.
-
-### Meta WhatsApp Cloud API
-
-The transport sends only WhatsApp template messages through the Meta Graph API. Template approval must be confirmed in Meta Business Manager. A successful response means Meta accepted the request, not that the message reached the recipient. The transport does not retry requests. Network failures, timeouts, malformed success responses, and 5xx responses are ambiguous and become `unknown` in the existing delivery state machine. HTTP 429 is retryable. Authentication and definitive 4xx validation failures are rejected.
-
-Required server configuration:
-
-1. Create or select the WhatsApp Business Account and sending phone number in Meta Business Manager.
-2. Create an Indonesian utility template named `rams_meeting_reminder_24h` and confirm it is approved, with the body parameters declared for that template in `backend/src/modules/meeting-reminders/channels/meta-whatsapp.ts`.
-3. Create an Indonesian utility template named `rams_meeting_reminder_1h` and confirm it is approved, with the body parameters declared independently for that template.
-4. Set `META_WHATSAPP_ACCESS_TOKEN` only in the server secret environment.
-5. Set `META_WHATSAPP_PHONE_NUMBER_ID` and a `META_GRAPH_API_VERSION` from the supported-version allowlist in `backend/src/config/meta-whatsapp.ts` (for example `v23.0`). Set `META_WHATSAPP_WABA_ID` when available; it is optional for send readiness and is used for configuration/diagnostics.
-6. Keep `MEETING_REMINDER_CHANNEL=email` until staging verification is complete.
-
-The adapter requires the access token and phone number ID before it is considered configured. The WABA ID is not required to send because the Graph API message endpoint is scoped by phone number ID, but it remains part of configuration and diagnostics. Phone number ID and WABA ID must be numeric identifiers. Graph API versions must match the explicit supported-version allowlist; the application does not assume a version is supported. Startup diagnostics report only the provider, configured state, whether a WABA ID is present, and the Graph API version. They never report the access token, phone number ID, or WABA ID. RAMS does not create templates, query Meta during startup, or expose Meta configuration through frontend responses.
-
-The 24-hour and 1-hour templates each declare their own language code and ordered body parameter list. The payload builder validates each declared mapping (non-empty name, language code shape, non-empty and unique parameter fields) instead of assuming both templates share one shape. If an approved template differs, update its declaration to match the approved template before enabling WhatsApp.
-
-Do not switch the reminder channel to WhatsApp until staging verification covers gateway acceptance, timezone output, reschedule behavior, cancellation behavior, consent revocation, and duplicate prevention. Stop every instance that predates channel-aware and lease-aware code before the switch. A mixed-version fleet can bypass the shared channel lease and write legacy delivery records.
+- Exactly-once delivery is not guaranteed. Final account and meeting checks run immediately before the adapter call, but a small race remains between that check and the external provider request. An already-started external request cannot be transactionally cancelled.
 
 ### Agenda access
 

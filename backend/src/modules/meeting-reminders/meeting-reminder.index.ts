@@ -20,13 +20,12 @@ export const MEETING_REMINDER_INDEX_SPECS = [
       recipientKind: 1,
       recipientId: 1,
       scheduledFor: 1,
-      channel: 1,
     },
     unique: true,
   },
   {
     name: "meeting_reminder_due_index_v2",
-    key: { channel: 1, status: 1, nextAttemptAt: 1, scheduledFor: 1 },
+    key: { status: 1, nextAttemptAt: 1, scheduledFor: 1 },
   },
   {
     name: "meeting_reminder_meeting_index",
@@ -61,14 +60,8 @@ function indexKeyMatches(
   );
 }
 
-export interface CreateMeetingReminderIndexOptions {
-  dropLegacyIndexes?: boolean;
-  requireChannelCoexistence?: boolean;
-}
-
 export async function createMeetingReminderIndexes(
   collection: Collection<MeetingReminderDelivery> = getMeetingReminderDeliveriesCollection(),
-  options: CreateMeetingReminderIndexOptions = {},
 ): Promise<void> {
   let existing: IndexDescription[] = [];
   try {
@@ -82,23 +75,6 @@ export async function createMeetingReminderIndexes(
   }
 
   const byName = new Map(existing.map((index) => [index.name, index]));
-
-  if (
-    options.requireChannelCoexistence === true &&
-    byName.has("meeting_reminder_delivery_unique") &&
-    options.dropLegacyIndexes !== true
-  ) {
-    throw new Error(
-      "WhatsApp channel coexistence requires the legacy reminder index contract step. Stop all application instances and set MEETING_REMINDER_CONTRACT_LEGACY_INDEXES=true.",
-    );
-  }
-
-  if (byName.has("meeting_reminder_delivery_unique")) {
-    await collection.updateMany(
-      { channel: { $exists: false } },
-      { $set: { channel: "EMAIL" } },
-    );
-  }
 
   for (const spec of MEETING_REMINDER_INDEX_SPECS) {
     const current = byName.get(spec.name);
@@ -122,20 +98,18 @@ export async function createMeetingReminderIndexes(
     });
   }
 
-  if (options.dropLegacyIndexes === true) {
-    for (const legacyName of LEGACY_MEETING_REMINDER_INDEX_NAMES) {
-      if (!byName.has(legacyName)) continue;
-      try {
-        await collection.dropIndex(legacyName);
-      } catch (error) {
-        if (!(error instanceof MongoServerError && error.code === 27)) {
-          throw error;
-        }
+  for (const legacyName of LEGACY_MEETING_REMINDER_INDEX_NAMES) {
+    if (!byName.has(legacyName)) continue;
+    try {
+      await collection.dropIndex(legacyName);
+    } catch (error) {
+      if (!(error instanceof MongoServerError && error.code === 27)) {
+        throw error;
       }
     }
   }
 
   console.log(
-    `Meeting reminder indexes verified for ${MEETING_REMINDER_INTERVALS_MINUTES.length} intervals (${options.dropLegacyIndexes === true ? "contract" : "expand"})`,
+    `Meeting reminder indexes verified for ${MEETING_REMINDER_INTERVALS_MINUTES.length} intervals`,
   );
 }

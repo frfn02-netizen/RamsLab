@@ -6,33 +6,15 @@ import {
   MEETING_REMINDER_RETRY_CAP_MS,
   MEETING_REMINDER_TIMEZONE,
 } from "../modules/meeting-reminders/meeting-reminder.constants.js";
-
-export type MeetingReminderChannelConfig = "EMAIL" | "WHATSAPP";
+import { env as validatedEnv } from "./env.js";
 
 export interface MeetingReminderRuntimeConfig {
-  channel: MeetingReminderChannelConfig;
-  contractLegacyIndexes: boolean;
   pollMs: number;
   timezone: string;
   maxAttempts: number;
   leaseMs: number;
   retryBaseMs: number;
   retryCapMs: number;
-}
-
-function readChannel(value: string | undefined): MeetingReminderChannelConfig {
-  const normalized = (value ?? "").trim().toLowerCase();
-  if (normalized === "" || normalized === "email") return "EMAIL";
-  if (normalized === "whatsapp") return "WHATSAPP";
-  throw new Error("MEETING_REMINDER_CHANNEL must be email or whatsapp");
-}
-
-function readBoolean(value: string | undefined, name: string): boolean {
-  if (value === undefined || value.trim() === "") return false;
-  const normalized = value.trim().toLowerCase();
-  if (normalized === "true") return true;
-  if (normalized === "false") return false;
-  throw new Error(`${name} must be true or false`);
 }
 
 function readInteger(
@@ -64,7 +46,7 @@ function readTimezone(value: string | undefined): string {
 }
 
 export function readMeetingReminderConfig(
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = validatedEnv,
 ): MeetingReminderRuntimeConfig {
   const retryBaseMs = readInteger(
     env.MEETING_REMINDER_RETRY_BASE_MS,
@@ -82,11 +64,6 @@ export function readMeetingReminderConfig(
   );
 
   return {
-    channel: readChannel(env.MEETING_REMINDER_CHANNEL),
-    contractLegacyIndexes: readBoolean(
-      env.MEETING_REMINDER_CONTRACT_LEGACY_INDEXES,
-      "MEETING_REMINDER_CONTRACT_LEGACY_INDEXES",
-    ),
     pollMs: readInteger(
       env.MEETING_REMINDER_POLL_MS,
       MEETING_REMINDER_DEFAULT_POLL_MS,

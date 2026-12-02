@@ -2,15 +2,9 @@ import { Collection, Filter, ObjectId } from "mongodb";
 import { getDatabase } from "../../config/database.js";
 import { SECURITY_LIMITS } from "../../config/security.js";
 import { getDosenCollection } from "../dosen/dosen.repository.js";
-import {
-  resolveNotificationPreferences,
-  type NotificationPreferenceError,
-  type NotificationPreferenceUpdate,
-} from "./notification-preferences.js";
 import type {
   User,
   UserDirectoryEntry,
-  UserNotificationPreferences,
   UserReminderContact,
 } from "./user.types.js";
 
@@ -102,9 +96,6 @@ export async function findReminderContactsByIds(
           email: 1,
           role: 1,
           isActive: 1,
-          whatsappNumber: 1,
-          whatsappOptIn: 1,
-          whatsappConsentNumber: 1,
         },
       },
     )
@@ -143,77 +134,6 @@ export async function findActiveInternalEmailContacts(): Promise<
   });
 
   return withDosenNames(unique);
-}
-
-export async function findUserNotificationPreferences(
-  id: ObjectId,
-): Promise<UserNotificationPreferences | null> {
-  const user = await getUsersCollection().findOne(
-    { _id: id },
-    {
-      projection: {
-        whatsappNumber: 1,
-        whatsappOptIn: 1,
-        whatsappOptInAt: 1,
-        whatsappConsentNumber: 1,
-      },
-    },
-  );
-  if (!user) return null;
-
-  return {
-    whatsappNumber: user.whatsappNumber ?? null,
-    whatsappOptIn: user.whatsappOptIn === true,
-    whatsappOptInAt: user.whatsappOptInAt ?? null,
-    whatsappConsentNumber: user.whatsappConsentNumber ?? null,
-  };
-}
-
-export type UpdateUserNotificationPreferencesResult =
-  | { ok: true; value: UserNotificationPreferences }
-  | { ok: false; reason: NotificationPreferenceError }
-  | null;
-
-export async function updateUserNotificationPreferences(
-  id: ObjectId,
-  update: NotificationPreferenceUpdate,
-  now: Date = new Date(),
-): Promise<UpdateUserNotificationPreferencesResult> {
-  const existing = await findUserNotificationPreferences(id);
-  if (!existing) return null;
-
-  const resolved = resolveNotificationPreferences(existing, update, now);
-  if (!resolved.ok) return resolved;
-
-  const user = await getUsersCollection().findOneAndUpdate(
-    { _id: id },
-    {
-      $set: {
-        ...resolved.value,
-        updatedAt: now,
-      },
-    },
-    {
-      returnDocument: "after",
-      projection: {
-        whatsappNumber: 1,
-        whatsappOptIn: 1,
-        whatsappOptInAt: 1,
-        whatsappConsentNumber: 1,
-      },
-    },
-  );
-  if (!user) return null;
-
-  return {
-    ok: true,
-    value: {
-      whatsappNumber: user.whatsappNumber ?? null,
-      whatsappOptIn: user.whatsappOptIn === true,
-      whatsappOptInAt: user.whatsappOptInAt ?? null,
-      whatsappConsentNumber: user.whatsappConsentNumber ?? null,
-    },
-  };
 }
 
 async function withDosenNames<

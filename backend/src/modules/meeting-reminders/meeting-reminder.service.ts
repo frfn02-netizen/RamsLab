@@ -8,11 +8,7 @@ import {
 } from "../../config/meeting-reminders.js";
 import { findMeetingById } from "../meetings/meeting.repository.js";
 import type { Meeting } from "../meetings/meeting.types.js";
-import {
-  acquireMeetingReminderChannelLease,
-  meetingReminderChannelLeaseMs,
-} from "./meeting-reminder.channel-lease.js";
-import { createMeetingReminderChannelAdapter } from "./meeting-reminder.channel-factory.js";
+import { EmailMeetingReminderChannel } from "./channels/email.js";
 import type {
   MeetingReminderChannelAdapter,
   MeetingReminderSendResult,
@@ -25,7 +21,6 @@ import {
 import {
   cancelPendingRemindersForIneligibleRecipients,
   cancelPendingRemindersForIntervalsNotIn,
-  cancelPendingRemindersForOtherChannels,
   cancelStalePendingReminders,
   claimReminderDelivery,
   expireSendingReminderLeases,
@@ -48,7 +43,6 @@ import {
   resolveMeetingReminderRecipients,
 } from "./meeting-reminder.recipients.js";
 import type {
-  MeetingReminderChannel,
   MeetingReminderCycleSummary,
   MeetingReminderDelivery,
   MeetingReminderDeliveryKey,
@@ -67,7 +61,6 @@ export interface RunMeetingReminderCycleOptions {
   now?: Date;
   config?: MeetingReminderRuntimeConfig;
   instanceId?: string;
-  channel?: MeetingReminderChannel;
   adapter?: MeetingReminderChannelAdapter;
   logger?: MeetingReminderLogger;
 }
@@ -75,7 +68,6 @@ export interface RunMeetingReminderCycleOptions {
 interface ReconcileContext {
   now: Date;
   config: MeetingReminderRuntimeConfig;
-  channel: MeetingReminderChannel;
   logger: MeetingReminderLogger;
   summary: MeetingReminderCycleSummary;
 }
@@ -167,7 +159,6 @@ function buildDeliveryKey(
   intervalMinutes: number,
   recipient: MeetingReminderRecipient,
   scheduledFor: Date,
-  channel: MeetingReminderChannel,
 ): MeetingReminderDeliveryKey | null {
   if (!meeting._id) return null;
   return {
@@ -177,7 +168,6 @@ function buildDeliveryKey(
     recipientKind: "USER",
     recipientId: recipient.userId,
     scheduledFor,
-    channel,
   };
 }
 
@@ -185,25 +175,22 @@ async function reconcileMeetingDeliveries(
   meeting: Meeting,
   context: ReconcileContext,
 ): Promise<void> {
-  const { now, channel, logger, summary } = context;
-  const recipients = await resolveMeetingReminderRecipients(meeting, channel);
+  const { now, logger, summary } = context;
+  const recipients = await resolveMeetingReminderRecipients(meeting);
 
   summary.cancelledDeliveries += await cancelStalePendingReminders({
     meetingId: meeting._id,
     currentStartAt: meeting.startAt,
     now,
-    channel,
   });
   summary.cancelledDeliveries += await cancelPendingRemindersForIntervalsNotIn({
     meetingId: meeting._id,
     intervals: MEETING_REMINDER_INTERVALS_MINUTES,
     now,
-    channel,
   });
   summary.cancelledDeliveries +=
     await cancelPendingRemindersForIneligibleRecipients({
       meetingId: meeting._id,
-      channel,
       eligibleRecipientIds: recipients.map((recipient) => recipient.userId),
       now,
     });
@@ -232,7 +219,6 @@ async function reconcileMeetingDeliveries(
         intervalMinutes,
         recipient,
         scheduledFor,
-        channel,
       );
       if (!key) continue;
 
@@ -263,7 +249,6 @@ async function reconcileMeetingDeliveries(
       intervalMinutes,
       cutoff: new Date(now.getTime() - graceMs),
       now,
-      channel,
     });
   }
 
@@ -275,7 +260,6 @@ async function reconcileMeetingDeliveries(
       meetingId: meeting._id?.toString() ?? null,
       recipientCount: recipients.length,
       intervals: MEETING_REMINDER_INTERVALS_MINUTES,
-      channel,
     });
   }
 }
@@ -315,9 +299,7 @@ async function dispatchDelivery(
   delivery: MeetingReminderDelivery,
   context: DispatchContext,
 ): Promise<void> {
-  const { now, config, channel, logger, summary } = context;
-
-  if ((delivery.channel ?? "EMAIL") !== channel) return;
+  const { now, config, logger, summary } = context;
 
   const meeting = await findMeetingById(delivery.meetingId.toString());
   if (!meeting || meeting.cancelledAt) {
@@ -353,7 +335,6 @@ async function dispatchDelivery(
   const recipient = await resolveEligibleReminderRecipient(
     meeting,
     delivery.recipientId,
-    channel,
   );
   if (!recipient) {
     await markPendingReminderStatus({
@@ -394,7 +375,6 @@ async function dispatchDelivery(
   const freshRecipient = await resolveEligibleReminderRecipient(
     freshMeeting,
     claimed.recipientId,
-    channel,
   );
   if (!freshRecipient) {
     await cancelClaimedDelivery(claimed, context, "cancelled");
@@ -522,30 +502,20 @@ export async function cleanupObsoleteDeliveries(options: {
   now: Date;
   config: MeetingReminderRuntimeConfig;
   logger?: MeetingReminderLogger;
-  channel?: MeetingReminderChannel;
-  cancelOtherChannels?: boolean;
 }): Promise<{
   cancelled: number;
   missed: number;
   unknown: number;
 }> {
   const logger = activeLogger(options.logger);
-  const channel = options.channel ?? options.config.channel;
   const unknown = await expireSendingReminderLeases(options.now);
   if (unknown > 0) {
     logger.warn("Meeting reminder leases expired without a final state", {
       count: unknown,
-      channel,
     });
   }
 
-  let cancelled =
-    options.cancelOtherChannels === false
-      ? 0
-      : await cancelPendingRemindersForOtherChannels({
-          channel,
-          now: options.now,
-        });
+  let cancelled = 0;
   let missed = 0;
   let afterId: MeetingReminderDelivery["_id"] | undefined;
 
@@ -553,7 +523,6 @@ export async function cleanupObsoleteDeliveries(options: {
     const pending = await findPendingReminderDeliveries({
       limit: CLEANUP_BATCH_SIZE,
       afterId,
-      channel,
     });
     if (pending.length === 0) break;
 
@@ -623,48 +592,22 @@ export async function runMeetingReminderCycle(
   const logger = activeLogger(options.logger);
   const summary = emptySummary();
 
-  const channel = options.channel ?? config.channel;
-  const adapter =
-    options.adapter ?? createMeetingReminderChannelAdapter(channel);
-  if (adapter.channel !== channel) {
-    logger.error("Meeting reminder channel adapter mismatch", {
-      channel,
-      adapterChannel: adapter.channel,
-    });
-    return summary;
-  }
+  const adapter = options.adapter ?? new EmailMeetingReminderChannel();
 
   const instanceId = options.instanceId ?? createMeetingReminderInstanceId();
 
   if (!adapter.isConfigured) {
-    logger.warn("Meeting reminder channel is not configured; cleanup only", {
-      channel,
+    logger.warn("Meeting reminder email is not configured; cleanup only", {
       provider: adapter.name,
     });
     const cleanup = await cleanupObsoleteDeliveries({
       now,
       config,
       logger,
-      channel,
-      cancelOtherChannels: false,
     });
     summary.cancelledDeliveries += cleanup.cancelled;
     summary.missed += cleanup.missed;
     summary.unknown += cleanup.unknown;
-    return summary;
-  }
-
-  const lease = await acquireMeetingReminderChannelLease({
-    channel,
-    owner: instanceId,
-    now,
-    leaseMs: meetingReminderChannelLeaseMs(config.pollMs),
-  });
-  if (!lease.acquired) {
-    logger.warn("Meeting reminder channel is owned by another channel", {
-      channel,
-      activeChannel: lease.channel ?? null,
-    });
     return summary;
   }
 
@@ -678,7 +621,6 @@ export async function runMeetingReminderCycle(
   const reconcileContext: ReconcileContext = {
     now,
     config,
-    channel,
     logger,
     summary,
   };
@@ -687,11 +629,7 @@ export async function runMeetingReminderCycle(
     await reconcileMeetingDeliveries(meeting, reconcileContext);
   }
 
-  const due = await findDueReminderDeliveries(
-    now,
-    MAX_DELIVERIES_PER_CYCLE,
-    channel,
-  );
+  const due = await findDueReminderDeliveries(now, MAX_DELIVERIES_PER_CYCLE);
   const dispatchContext: DispatchContext = {
     ...reconcileContext,
     instanceId,
@@ -706,7 +644,6 @@ export async function runMeetingReminderCycle(
     now,
     config,
     logger,
-    channel,
   });
   summary.cancelledDeliveries += cleanup.cancelled;
   summary.missed += cleanup.missed;
@@ -721,7 +658,7 @@ export async function runMeetingReminderCycle(
     summary.cancelledDeliveries > 0 ||
     summary.missed > 0
   ) {
-    logger.info("Meeting reminder cycle completed", { ...summary, channel });
+    logger.info("Meeting reminder cycle completed", { ...summary });
   }
 
   return summary;

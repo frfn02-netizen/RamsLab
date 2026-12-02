@@ -4,7 +4,6 @@ import { getMeetingsCollection } from "../meetings/meeting.repository.js";
 import type { Meeting } from "../meetings/meeting.types.js";
 import { getMeetingReminderDeliveriesCollection } from "./meeting-reminder.index.js";
 import type {
-  MeetingReminderChannel,
   MeetingReminderDelivery,
   MeetingReminderDeliveryKey,
   MeetingReminderDeliveryStatus,
@@ -14,35 +13,13 @@ import type {
 function deliveryKeyFilter(
   key: MeetingReminderDeliveryKey,
 ): Filter<MeetingReminderDelivery> {
-  const base = {
+  return {
     meetingId: key.meetingId,
     intervalMinutes: key.intervalMinutes,
     recipientKind: key.recipientKind,
     recipientId: key.recipientId,
     scheduledFor: key.scheduledFor,
   };
-
-  return key.channel === "EMAIL"
-    ? {
-        ...base,
-        $or: [{ channel: "EMAIL" }, { channel: { $exists: false } }],
-      }
-    : { ...base, channel: "WHATSAPP" };
-}
-
-function channelCondition(
-  channel: MeetingReminderChannel,
-): Filter<MeetingReminderDelivery> {
-  return channel === "EMAIL"
-    ? { $or: [{ channel: "EMAIL" }, { channel: { $exists: false } }] }
-    : { channel: "WHATSAPP" };
-}
-
-function withChannel(
-  filter: Filter<MeetingReminderDelivery>,
-  channel: MeetingReminderChannel,
-): Filter<MeetingReminderDelivery> {
-  return { $and: [filter, channelCondition(channel)] };
 }
 
 function isDuplicateKeyError(error: unknown): boolean {
@@ -128,29 +105,20 @@ export async function reviveCancelledReminderDelivery(
 export async function findDueReminderDeliveries(
   now: Date,
   limit: number,
-  channel: MeetingReminderChannel,
 ): Promise<MeetingReminderDelivery[]> {
   return getMeetingReminderDeliveriesCollection()
-    .find(
-      withChannel(
+    .find({
+      status: "pending",
+      scheduledFor: { $lte: now },
+      $and: [
         {
-          status: "pending",
-          scheduledFor: { $lte: now },
-          $and: [
-            {
-              $or: [{ nextAttemptAt: null }, { nextAttemptAt: { $lte: now } }],
-            },
-            {
-              $or: [
-                { leaseExpiresAt: null },
-                { leaseExpiresAt: { $lte: now } },
-              ],
-            },
-          ],
+          $or: [{ nextAttemptAt: null }, { nextAttemptAt: { $lte: now } }],
         },
-        channel,
-      ),
-    )
+        {
+          $or: [{ leaseExpiresAt: null }, { leaseExpiresAt: { $lte: now } }],
+        },
+      ],
+    })
     .sort({ scheduledFor: 1 })
     .limit(limit)
     .toArray();
@@ -320,19 +288,15 @@ export async function cancelStalePendingReminders(options: {
   meetingId: Meeting["_id"];
   currentStartAt: Date;
   now: Date;
-  channel: MeetingReminderChannel;
 }): Promise<number> {
   if (!options.meetingId) return 0;
 
   const result = await getMeetingReminderDeliveriesCollection().updateMany(
-    withChannel(
-      {
-        meetingId: options.meetingId,
-        status: "pending",
-        meetingStartAt: { $ne: options.currentStartAt },
-      },
-      options.channel,
-    ),
+    {
+      meetingId: options.meetingId,
+      status: "pending",
+      meetingStartAt: { $ne: options.currentStartAt },
+    },
     {
       $set: {
         status: "cancelled",
@@ -349,19 +313,15 @@ export async function cancelPendingRemindersForIntervalsNotIn(options: {
   meetingId: Meeting["_id"];
   intervals: readonly number[];
   now: Date;
-  channel: MeetingReminderChannel;
 }): Promise<number> {
   if (!options.meetingId) return 0;
 
   const result = await getMeetingReminderDeliveriesCollection().updateMany(
-    withChannel(
-      {
-        meetingId: options.meetingId,
-        status: "pending",
-        intervalMinutes: { $nin: options.intervals },
-      },
-      options.channel,
-    ),
+    {
+      meetingId: options.meetingId,
+      status: "pending",
+      intervalMinutes: { $nin: options.intervals },
+    },
     {
       $set: {
         status: "cancelled",
@@ -376,21 +336,17 @@ export async function cancelPendingRemindersForIntervalsNotIn(options: {
 
 export async function cancelPendingRemindersForIneligibleRecipients(options: {
   meetingId: Meeting["_id"];
-  channel: MeetingReminderChannel;
   eligibleRecipientIds: string[];
   now: Date;
 }): Promise<number> {
   if (!options.meetingId) return 0;
 
   const result = await getMeetingReminderDeliveriesCollection().updateMany(
-    withChannel(
-      {
-        meetingId: options.meetingId,
-        status: "pending",
-        recipientId: { $nin: options.eligibleRecipientIds },
-      },
-      options.channel,
-    ),
+    {
+      meetingId: options.meetingId,
+      status: "pending",
+      recipientId: { $nin: options.eligibleRecipientIds },
+    },
     {
       $set: {
         status: "cancelled",
@@ -404,49 +360,22 @@ export async function cancelPendingRemindersForIneligibleRecipients(options: {
   return result.modifiedCount;
 }
 
-export async function cancelPendingRemindersForOtherChannels(options: {
-  channel: MeetingReminderChannel;
-  now: Date;
-}): Promise<number> {
-  const filter: Filter<MeetingReminderDelivery> =
-    options.channel === "EMAIL"
-      ? { status: "pending", channel: "WHATSAPP" }
-      : { status: "pending", channel: { $ne: "WHATSAPP" } };
-
-  const result = await getMeetingReminderDeliveriesCollection().updateMany(
-    filter,
-    {
-      $set: {
-        status: "cancelled",
-        nextAttemptAt: null,
-        updatedAt: options.now,
-      },
-    },
-  );
-
-  return result.modifiedCount;
-}
-
 export async function markPendingFirstAttemptsMissed(options: {
   meetingId: Meeting["_id"];
   intervalMinutes: number;
   cutoff: Date;
   now: Date;
-  channel: MeetingReminderChannel;
 }): Promise<number> {
   if (!options.meetingId) return 0;
 
   const result = await getMeetingReminderDeliveriesCollection().updateMany(
-    withChannel(
-      {
-        meetingId: options.meetingId,
-        intervalMinutes: options.intervalMinutes,
-        status: "pending",
-        attempts: 0,
-        scheduledFor: { $lt: options.cutoff },
-      },
-      options.channel,
-    ),
+    {
+      meetingId: options.meetingId,
+      intervalMinutes: options.intervalMinutes,
+      status: "pending",
+      attempts: 0,
+      scheduledFor: { $lt: options.cutoff },
+    },
     { $set: { status: "missed", updatedAt: options.now } },
   );
 
@@ -474,18 +403,12 @@ export async function expireSendingReminderLeases(now: Date): Promise<number> {
 export async function findPendingReminderDeliveries(options: {
   limit: number;
   afterId?: MeetingReminderDelivery["_id"];
-  channel: MeetingReminderChannel;
 }): Promise<MeetingReminderDelivery[]> {
-  const filter = withChannel(
-    {
+  return getMeetingReminderDeliveriesCollection()
+    .find({
       status: "pending",
       ...(options.afterId ? { _id: { $gt: options.afterId } } : {}),
-    },
-    options.channel,
-  );
-
-  return getMeetingReminderDeliveriesCollection()
-    .find(filter)
+    })
     .sort({ _id: 1 })
     .limit(options.limit)
     .toArray();

@@ -15,9 +15,6 @@ export const MEETING_REMINDER_DELIVERY_STATUSES = [
 export type MeetingReminderDeliveryStatus =
   (typeof MEETING_REMINDER_DELIVERY_STATUSES)[number];
 
-export const MEETING_REMINDER_CHANNELS = ["EMAIL", "WHATSAPP"] as const;
-export type MeetingReminderChannel = (typeof MEETING_REMINDER_CHANNELS)[number];
-
 export type MeetingReminderFailureReason =
   | EmailFailureReason
   | "lease_expired"
@@ -32,7 +29,6 @@ export interface MeetingReminderDelivery {
   recipientKind: "USER";
   recipientId: string;
   scheduledFor: Date;
-  channel?: MeetingReminderChannel;
   status: MeetingReminderDeliveryStatus;
   attempts: number;
   nextAttemptAt: Date | null;
@@ -54,7 +50,6 @@ export interface MeetingReminderDeliveryKey {
   recipientKind: "USER";
   recipientId: string;
   scheduledFor: Date;
-  channel: MeetingReminderChannel;
 }
 
 export interface MeetingReminderRecipient {
@@ -62,7 +57,6 @@ export interface MeetingReminderRecipient {
   email: string;
   displayName: string;
   role: Extract<UserRole, "ADMIN" | "DOSEN">;
-  whatsappNumber: string | null;
 }
 
 export type ReminderFailureDisposition = "retryable" | "rejected" | "ambiguous";

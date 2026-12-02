@@ -1,19 +1,12 @@
 import { ObjectId } from "mongodb";
 
-import { normalizeE164 } from "../../lib/phone.js";
 import {
   findReminderContactsByIds,
   findUsersByIds,
 } from "../users/user.repository.js";
-import type {
-  UserDirectoryEntry,
-  UserReminderContact,
-} from "../users/user.types.js";
+import type { UserReminderContact } from "../users/user.types.js";
 import type { Meeting } from "../meetings/meeting.types.js";
-import type {
-  MeetingReminderChannel,
-  MeetingReminderRecipient,
-} from "./meeting-reminder.types.js";
+import type { MeetingReminderRecipient } from "./meeting-reminder.types.js";
 
 type ReminderMeeting = Pick<
   Meeting,
@@ -35,32 +28,14 @@ function displayNameFor(entry: UserReminderContact): string {
   return entry.displayName?.trim() || fallback;
 }
 
-function eligibleWhatsAppNumber(entry: UserReminderContact): string | null {
-  if (entry.whatsappOptIn !== true) return null;
-
-  const number = normalizeE164(entry.whatsappNumber ?? "");
-  const consentNumber = normalizeE164(entry.whatsappConsentNumber ?? "");
-  if (!number.ok || !consentNumber.ok) return null;
-  if (number.value !== consentNumber.value) return null;
-
-  return number.value;
-}
-
 export function filterEligibleReminderRecipients(
   entries: UserReminderContact[],
-  channel: MeetingReminderChannel = "EMAIL",
 ): MeetingReminderRecipient[] {
   const seen = new Set<string>();
   const recipients: MeetingReminderRecipient[] = [];
 
   for (const entry of entries) {
     if (!entry._id || !entry.isActive || !isEligibleRole(entry.role)) {
-      continue;
-    }
-
-    const whatsappNumber =
-      channel === "WHATSAPP" ? eligibleWhatsAppNumber(entry) : null;
-    if (channel === "WHATSAPP" && !whatsappNumber) {
       continue;
     }
 
@@ -73,7 +48,6 @@ export function filterEligibleReminderRecipients(
       email: entry.email,
       displayName: displayNameFor(entry),
       role: entry.role,
-      whatsappNumber,
     });
   }
 
@@ -99,16 +73,11 @@ export function meetingReminderUserIds(meeting: ReminderMeeting): ObjectId[] {
 
 export async function resolveMeetingReminderRecipients(
   meeting: ReminderMeeting,
-  channel: MeetingReminderChannel = "EMAIL",
 ): Promise<MeetingReminderRecipient[]> {
   const entries = await findReminderContactsByIds(
     meetingReminderUserIds(meeting),
   );
-  const recipients = filterEligibleReminderRecipients(entries, channel);
-
-  // WhatsApp reminders require a consenting phone number, so extra addresses
-  // only apply to the email channel.
-  if (channel !== "EMAIL") return recipients;
+  const recipients = filterEligibleReminderRecipients(entries);
 
   // Deduplicate against the active ADMIN/DOSEN addresses already resolved for
   // this meeting so nobody receives the same reminder twice.
@@ -124,7 +93,6 @@ export async function resolveMeetingReminderRecipients(
       email,
       displayName: email,
       role: "DOSEN",
-      whatsappNumber: null,
     });
   }
 
@@ -136,10 +104,8 @@ export async function resolveMeetingReminderRecipients(
 export async function resolveEligibleReminderRecipient(
   meeting: ReminderMeeting,
   userId: string,
-  channel: MeetingReminderChannel = "EMAIL",
 ): Promise<MeetingReminderRecipient | null> {
   if (userId.startsWith(EXTRA_RECIPIENT_PREFIX)) {
-    if (channel !== "EMAIL") return null;
     const email = userId.slice(EXTRA_RECIPIENT_PREFIX.length);
     const stillListed = (meeting.additionalReminderEmails ?? []).some(
       (candidate) => candidate.trim().toLowerCase() === email,
@@ -150,7 +116,6 @@ export async function resolveEligibleReminderRecipient(
       email,
       displayName: email,
       role: "DOSEN",
-      whatsappNumber: null,
     };
   }
 
@@ -166,7 +131,7 @@ export async function resolveEligibleReminderRecipient(
   const [entry] = await findReminderContactsByIds([new ObjectId(userId)]);
   if (!entry) return null;
 
-  return filterEligibleReminderRecipients([entry], channel)[0] ?? null;
+  return filterEligibleReminderRecipients([entry])[0] ?? null;
 }
 
 export async function resolveMeetingOrganizerName(

@@ -33,8 +33,6 @@ const silentLogger = {
 
 function runtimeConfig(overrides: Record<string, unknown> = {}) {
   return {
-    channel: "EMAIL" as const,
-    contractLegacyIndexes: false,
     pollMs: 60_000,
     timezone: MEETING_REMINDER_TIMEZONE,
     maxAttempts: 4,
@@ -50,9 +48,6 @@ function user(
   role: UserReminderContact["role"],
   isActive = true,
   email = `${id}@example.com`,
-  whatsappNumber: string | null = null,
-  whatsappOptIn = false,
-  whatsappConsentNumber: string | null = whatsappOptIn ? whatsappNumber : null,
 ): UserReminderContact {
   return {
     _id: new ObjectId(id),
@@ -60,19 +55,14 @@ function user(
     role,
     isActive,
     displayName: `User ${id.slice(-4)}`,
-    whatsappNumber,
-    whatsappOptIn,
-    whatsappConsentNumber,
   };
 }
 
 describe("meeting reminder configuration", () => {
-  it("defaults to disabled with the approved timezone and limits", () => {
+  it("defaults to the approved timezone and limits", () => {
     const config = readMeetingReminderConfig({});
 
     expect(config).toMatchObject({
-      channel: "EMAIL",
-      contractLegacyIndexes: false,
       timezone: "Asia/Jakarta",
       pollMs: 60_000,
       maxAttempts: 4,
@@ -82,10 +72,8 @@ describe("meeting reminder configuration", () => {
     });
   });
 
-  it("accepts explicit channel and integer settings", () => {
+  it("accepts explicit integer settings", () => {
     const config = readMeetingReminderConfig({
-      MEETING_REMINDER_CHANNEL: "whatsapp",
-      MEETING_REMINDER_CONTRACT_LEGACY_INDEXES: "true",
       MEETING_REMINDER_POLL_MS: "5000",
       MEETING_REMINDER_TIMEZONE: "Asia/Jakarta",
       MEETING_REMINDER_MAX_ATTEMPTS: "3",
@@ -95,8 +83,6 @@ describe("meeting reminder configuration", () => {
     });
 
     expect(config).toMatchObject({
-      channel: "WHATSAPP",
-      contractLegacyIndexes: true,
       pollMs: 5000,
       maxAttempts: 3,
       leaseMs: 30000,
@@ -105,7 +91,7 @@ describe("meeting reminder configuration", () => {
     });
   });
 
-  it("rejects invalid flags, numbers, timezones, and retry ranges", () => {
+  it("rejects invalid numbers, timezones, and retry ranges", () => {
     expect(() =>
       readMeetingReminderConfig({ MEETING_REMINDER_POLL_MS: "0" }),
     ).toThrow("MEETING_REMINDER_POLL_MS");
@@ -124,16 +110,6 @@ describe("meeting reminder configuration", () => {
         MEETING_REMINDER_RETRY_CAP_MS: "1000",
       }),
     ).toThrow("MEETING_REMINDER_RETRY_CAP_MS");
-
-    expect(() =>
-      readMeetingReminderConfig({ MEETING_REMINDER_CHANNEL: "sms" }),
-    ).toThrow("MEETING_REMINDER_CHANNEL");
-
-    expect(() =>
-      readMeetingReminderConfig({
-        MEETING_REMINDER_CONTRACT_LEGACY_INDEXES: "maybe",
-      }),
-    ).toThrow("MEETING_REMINDER_CONTRACT_LEGACY_INDEXES");
   });
 });
 
@@ -246,53 +222,19 @@ describe("recipient resolution rules", () => {
   const organizerId = "000000000000000000000001";
   const participantId = "000000000000000000000002";
 
-  it("keeps EMAIL recipients to ADMIN and DOSEN", () => {
-    const recipients = filterEligibleReminderRecipients(
-      [
-        user(organizerId, "DOSEN"),
-        user(participantId, "ADMIN"),
-        user(participantId, "ADMIN"),
-        user("000000000000000000000003", "ALUMNI"),
-        user("000000000000000000000004", "DOSEN", false),
-        user("000000000000000000000005", "STUDENT"),
-      ],
-      "EMAIL",
-    );
+  it("keeps recipients to ADMIN and DOSEN", () => {
+    const recipients = filterEligibleReminderRecipients([
+      user(organizerId, "DOSEN"),
+      user(participantId, "ADMIN"),
+      user(participantId, "ADMIN"),
+      user("000000000000000000000003", "ALUMNI"),
+      user("000000000000000000000004", "DOSEN", false),
+      user("000000000000000000000005", "STUDENT"),
+    ]);
 
     expect(recipients.map((recipient) => recipient.userId)).toEqual([
       organizerId,
       participantId,
-    ]);
-  });
-
-  it("excludes STUDENT accounts from WHATSAPP recipients", () => {
-    const recipients = filterEligibleReminderRecipients(
-      [
-        user(
-          organizerId,
-          "DOSEN",
-          true,
-          "a@example.com",
-          "+628111111111",
-          true,
-        ),
-        user(
-          participantId,
-          "STUDENT",
-          true,
-          "b@example.com",
-          "+6281222222222",
-          true,
-        ),
-      ],
-      "WHATSAPP",
-    );
-
-    expect(recipients.map((recipient) => recipient.userId)).toEqual([
-      organizerId,
-    ]);
-    expect(recipients.map((recipient) => recipient.whatsappNumber)).toEqual([
-      "+628111111111",
     ]);
   });
 
@@ -330,7 +272,6 @@ describe("email template", () => {
     email: "recipient@example.com",
     displayName: "Recipient",
     role: "DOSEN" as const,
-    whatsappNumber: null,
   };
 
   it("formats Asia/Jakarta time across the UTC day boundary", () => {

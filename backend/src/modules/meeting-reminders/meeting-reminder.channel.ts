@@ -1,6 +1,5 @@
 import type { Meeting } from "../meetings/meeting.types.js";
 import type {
-  MeetingReminderChannel,
   MeetingReminderFailureReason,
   MeetingReminderRecipient,
   ReminderFailureDisposition,
@@ -26,7 +25,6 @@ export interface MeetingReminderSendResult {
 }
 
 export interface MeetingReminderChannelAdapter {
-  readonly channel: MeetingReminderChannel;
   readonly name: string;
   readonly isConfigured: boolean;
   send(message: MeetingReminderMessage): Promise<MeetingReminderSendResult>;

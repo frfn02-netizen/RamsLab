@@ -17,9 +17,6 @@ import { createVideoIndexes } from "./modules/videos/video.index.js";
 import { createMeetingIndexes } from "./modules/meetings/meeting.index.js";
 import { createAuthIndexes } from "./modules/auth/auth.index.js";
 import { createMeetingReminderIndexes } from "./modules/meeting-reminders/meeting-reminder.index.js";
-import { createMeetingReminderChannelAdapter } from "./modules/meeting-reminders/meeting-reminder.channel-factory.js";
-import { readMeetingReminderConfig } from "./config/meeting-reminders.js";
-import { getMetaWhatsAppConfigurationDiagnostics } from "./config/meta-whatsapp.js";
 import {
   getMailjetConfigurationDiagnostics,
   isMailjetConfigured,
@@ -47,38 +44,13 @@ async function startServer() {
     await createMeetingIndexes();
     await createAuthIndexes();
 
-    const meetingReminderConfig = readMeetingReminderConfig();
-    await createMeetingReminderIndexes(undefined, {
-      dropLegacyIndexes: meetingReminderConfig.contractLegacyIndexes,
-      requireChannelCoexistence: meetingReminderConfig.channel === "WHATSAPP",
-    });
+    await createMeetingReminderIndexes();
 
     if (!isMailjetConfigured()) {
       console.warn(
         "Mailjet email delivery is not configured. Transactional and reminder emails will not be sent.",
         getMailjetConfigurationDiagnostics(),
       );
-    }
-
-    const reminderChannel = createMeetingReminderChannelAdapter(
-      meetingReminderConfig.channel,
-    );
-    if (meetingReminderConfig.channel === "WHATSAPP") {
-      const diagnostics = getMetaWhatsAppConfigurationDiagnostics();
-      console.info("Meeting reminder WhatsApp transport", {
-        provider: reminderChannel.name,
-        configured: reminderChannel.isConfigured,
-        wabaIdConfigured: diagnostics.wabaIdConfigured,
-        graphApiVersion: diagnostics.graphApiVersion,
-      });
-    }
-    if (!reminderChannel.isConfigured) {
-      console.warn("Meeting reminder channel is not configured", {
-        channel: meetingReminderConfig.channel,
-        ...(meetingReminderConfig.channel === "EMAIL"
-          ? getMailjetConfigurationDiagnostics()
-          : {}),
-      });
     }
 
     if (isProduction() && getPrimaryFrontendOrigin().startsWith("http://")) {

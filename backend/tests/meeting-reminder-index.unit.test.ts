@@ -8,16 +8,12 @@ import {
 } from "../src/modules/meeting-reminders/meeting-reminder.index.js";
 import type { MeetingReminderDelivery } from "../src/modules/meeting-reminders/meeting-reminder.types.js";
 
-function createFakeCollection(
-  initial: IndexDescription[],
-  documents: Array<Record<string, unknown>> = [],
-) {
+function createFakeCollection(initial: IndexDescription[]) {
   let indexes = initial.map((index) => ({
     ...index,
     key: { ...index.key },
   }));
   const operations: string[] = [];
-  const docs = documents.map((document) => ({ ...document }));
 
   const collection = {
     async indexes() {
@@ -35,29 +31,12 @@ function createFakeCollection(
       indexes = indexes.filter((index) => index.name !== name);
       operations.push(`drop:${name}`);
     },
-    async updateMany(
-      filter: { channel?: { $exists?: boolean } },
-      update: { $set?: { channel?: string } },
-    ) {
-      let modifiedCount = 0;
-      for (const document of docs) {
-        if (
-          filter.channel?.$exists === false &&
-          !Object.prototype.hasOwnProperty.call(document, "channel")
-        ) {
-          document.channel = update.$set?.channel;
-          modifiedCount += 1;
-        }
-      }
-      return { modifiedCount };
-    },
   } as unknown as Collection<MeetingReminderDelivery>;
 
   return {
     collection,
     operations,
     getIndexes: () => indexes,
-    getDocuments: () => docs,
   };
 }
 
@@ -70,7 +49,27 @@ function specIndex(spec: (typeof MEETING_REMINDER_INDEX_SPECS)[number]) {
 }
 
 describe("meeting reminder indexes", () => {
-  it("expands to channel-aware indexes and keeps legacy indexes by default", async () => {
+  it("creates the email delivery indexes", async () => {
+    const fake = createFakeCollection([{ key: { _id: 1 }, name: "_id_" }]);
+
+    await createMeetingReminderIndexes(fake.collection);
+
+    expect(fake.operations).toEqual(
+      MEETING_REMINDER_INDEX_SPECS.map((spec) => `create:${spec.name}`),
+    );
+    expect(fake.getIndexes().map((index) => index.name)).toEqual([
+      "_id_",
+      ...MEETING_REMINDER_INDEX_SPECS.map((spec) => spec.name),
+    ]);
+    expect(
+      fake
+        .getIndexes()
+        .find((index) => index.name === "meeting_reminder_delivery_unique_v2")
+        ?.unique,
+    ).toBe(true);
+  });
+
+  it("drops obsolete index names after creating the active ones", async () => {
     const fake = createFakeCollection([
       { key: { _id: 1 }, name: "_id_" },
       ...LEGACY_MEETING_REMINDER_INDEX_NAMES.map((name) => ({
@@ -81,84 +80,23 @@ describe("meeting reminder indexes", () => {
 
     await createMeetingReminderIndexes(fake.collection);
 
-    expect(fake.operations).toEqual(
-      MEETING_REMINDER_INDEX_SPECS.map((spec) => `create:${spec.name}`),
-    );
-    expect(
-      fake
-        .getIndexes()
-        .some((index) => index.name === "meeting_reminder_delivery_unique_v2"),
-    ).toBe(true);
-    expect(
-      fake
-        .getIndexes()
-        .some((index) => index.name === "meeting_reminder_delivery_unique"),
-    ).toBe(true);
-  });
+    for (const legacyName of LEGACY_MEETING_REMINDER_INDEX_NAMES) {
+      expect(fake.operations).toContain(`drop:${legacyName}`);
+      expect(fake.getIndexes().some((index) => index.name === legacyName)).toBe(
+        false,
+      );
+    }
 
-  it("contracts legacy indexes only when explicitly requested, after creating v2", async () => {
-    const fake = createFakeCollection([
-      { key: { _id: 1 }, name: "_id_" },
-      ...LEGACY_MEETING_REMINDER_INDEX_NAMES.map((name) => ({
-        key: { meetingId: 1 },
-        name,
-      })),
-    ]);
-
-    await createMeetingReminderIndexes(fake.collection, {
-      dropLegacyIndexes: true,
-    });
-
-    const firstLegacyDrop = fake.operations.indexOf(
-      `drop:${LEGACY_MEETING_REMINDER_INDEX_NAMES[0]}`,
-    );
     const uniqueCreate = fake.operations.indexOf(
       "create:meeting_reminder_delivery_unique_v2",
     );
+    const lastLegacyDrop = Math.max(
+      ...LEGACY_MEETING_REMINDER_INDEX_NAMES.map((name) =>
+        fake.operations.indexOf(`drop:${name}`),
+      ),
+    );
     expect(uniqueCreate).toBeGreaterThanOrEqual(0);
-    expect(firstLegacyDrop).toBeGreaterThan(uniqueCreate);
-    expect(
-      fake
-        .getIndexes()
-        .some((index) => index.name === "meeting_reminder_delivery_unique"),
-    ).toBe(false);
-  });
-
-  it("refuses channel coexistence before the contract step", async () => {
-    const fake = createFakeCollection([
-      { key: { _id: 1 }, name: "_id_" },
-      {
-        key: { meetingId: 1, intervalMinutes: 1 },
-        name: "meeting_reminder_delivery_unique",
-      },
-    ]);
-
-    await expect(
-      createMeetingReminderIndexes(fake.collection, {
-        requireChannelCoexistence: true,
-      }),
-    ).rejects.toThrow("contract step");
-  });
-
-  it("allows channel coexistence when the contract step is explicit", async () => {
-    const fake = createFakeCollection([
-      { key: { _id: 1 }, name: "_id_" },
-      {
-        key: { meetingId: 1, intervalMinutes: 1 },
-        name: "meeting_reminder_delivery_unique",
-      },
-    ]);
-
-    await createMeetingReminderIndexes(fake.collection, {
-      dropLegacyIndexes: true,
-      requireChannelCoexistence: true,
-    });
-
-    expect(
-      fake
-        .getIndexes()
-        .some((index) => index.name === "meeting_reminder_delivery_unique"),
-    ).toBe(false);
+    expect(lastLegacyDrop).toBeGreaterThan(uniqueCreate);
   });
 
   it("is idempotent when the active indexes already exist", async () => {
@@ -184,39 +122,5 @@ describe("meeting reminder indexes", () => {
 
     expect(fake.operations).toContain(`drop:${spec.name}`);
     expect(fake.operations).toContain(`create:${spec.name}`);
-  });
-
-  it("backfills historical deliveries while the legacy index is still present", async () => {
-    const fake = createFakeCollection(
-      [
-        { key: { _id: 1 }, name: "_id_" },
-        {
-          key: { meetingId: 1, intervalMinutes: 1 },
-          name: "meeting_reminder_delivery_unique",
-        },
-      ],
-      [
-        { meetingId: "m1", status: "sent" },
-        { meetingId: "m2", status: "sent", channel: "EMAIL" },
-      ],
-    );
-
-    await createMeetingReminderIndexes(fake.collection);
-
-    expect(fake.getDocuments()).toEqual([
-      { meetingId: "m1", status: "sent", channel: "EMAIL" },
-      { meetingId: "m2", status: "sent", channel: "EMAIL" },
-    ]);
-    expect(
-      fake
-        .getIndexes()
-        .some((index) => index.name === "meeting_reminder_delivery_unique"),
-    ).toBe(true);
-
-    await createMeetingReminderIndexes(fake.collection);
-    expect(fake.getDocuments()).toEqual([
-      { meetingId: "m1", status: "sent", channel: "EMAIL" },
-      { meetingId: "m2", status: "sent", channel: "EMAIL" },
-    ]);
   });
 });

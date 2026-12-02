@@ -9,25 +9,11 @@ import { createRateLimiter } from "../../middlewares/rate-limit.middleware.js";
 import { SECURITY_LIMITS } from "../../config/security.js";
 import {
   createInternalAccountController,
-  getNotificationPreferencesController,
   getUserDirectoryController,
   resetUserPasswordController,
-  updateNotificationPreferencesController,
 } from "./user.controller.js";
 
 const router = Router();
-
-router.get(
-  "/me/notification-preferences",
-  authenticate,
-  getNotificationPreferencesController,
-);
-
-router.patch(
-  "/me/notification-preferences",
-  authenticate,
-  updateNotificationPreferencesController,
-);
 
 router.post(
   "/internal",

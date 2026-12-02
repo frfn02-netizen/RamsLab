@@ -8,7 +8,6 @@ import {
 import { renderMeetingReminderEmail } from "../meeting-reminder.template.js";
 
 export class EmailMeetingReminderChannel implements MeetingReminderChannelAdapter {
-  readonly channel = "EMAIL" as const;
   readonly name = "email";
 
   get isConfigured() {

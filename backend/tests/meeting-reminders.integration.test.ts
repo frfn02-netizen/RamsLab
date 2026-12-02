@@ -24,10 +24,6 @@ import type {
   MeetingReminderSendResult,
 } from "../src/modules/meeting-reminders/meeting-reminder.channel.js";
 import {
-  getMeetingReminderChannelLeaseCollection,
-  meetingReminderChannelLeaseMs,
-} from "../src/modules/meeting-reminders/meeting-reminder.channel-lease.js";
-import {
   claimReminderDelivery,
   insertReminderDeliveryIfAbsent,
   reviveCancelledReminderDelivery,
@@ -63,8 +59,6 @@ const silentLogger = {
 };
 
 const config = {
-  channel: "EMAIL" as const,
-  contractLegacyIndexes: false,
   pollMs: 60_000,
   timezone: MEETING_REMINDER_TIMEZONE,
   maxAttempts: 4,
@@ -75,13 +69,7 @@ const config = {
 
 const createdMeetingIds: ObjectId[] = [];
 
-function userDocument(
-  id: ObjectId,
-  role: User["role"],
-  isActive = true,
-  whatsappNumber: string | null = null,
-  whatsappOptIn = false,
-): User {
+function userDocument(id: ObjectId, role: User["role"], isActive = true): User {
   return {
     _id: id,
     displayName: `${role} ${id.toString().slice(-4)}`,
@@ -89,10 +77,6 @@ function userDocument(
     passwordHash: "not-used-by-reminder-tests",
     role,
     isActive,
-    whatsappNumber,
-    whatsappOptIn,
-    whatsappOptInAt: whatsappOptIn ? NOW : null,
-    whatsappConsentNumber: whatsappOptIn ? whatsappNumber : null,
     tokenVersion: 0,
     lastLoginAt: null,
     createdAt: NOW,
@@ -136,14 +120,12 @@ async function insertMeeting(overrides: Partial<Meeting> = {}) {
 
 function fakeAdapter(
   options: {
-    channel?: "EMAIL" | "WHATSAPP";
     configured?: boolean;
     result?: MeetingReminderSendResult;
     sequence?: MeetingReminderSendResult[];
   } = {},
 ) {
   const messages: MeetingReminderMessage[] = [];
-  const channel = options.channel ?? "EMAIL";
   const sequence = options.sequence ? [...options.sequence] : null;
   const send = vi.fn(
     async (
@@ -161,7 +143,6 @@ function fakeAdapter(
     },
   );
   const adapter: MeetingReminderChannelAdapter = {
-    channel,
     name: "test",
     isConfigured: options.configured ?? true,
     send,
@@ -176,9 +157,8 @@ function run(options: {
 }) {
   return runMeetingReminderCycle({
     now: options.now ?? NOW,
-    config: { ...config, channel: options.adapter.channel },
+    config,
     instanceId: options.instanceId ?? "test-instance",
-    channel: options.adapter.channel,
     adapter: options.adapter,
     logger: silentLogger,
   });
@@ -208,20 +188,19 @@ async function cleanupReminderMeetings(): Promise<void> {
 beforeAll(async () => {
   await connectDatabase();
   await cleanupReminderMeetings();
-  await createMeetingReminderIndexes(undefined, { dropLegacyIndexes: true });
+  await createMeetingReminderIndexes();
 });
 
 beforeEach(async () => {
   await cleanupReminderMeetings();
-  await getMeetingReminderChannelLeaseCollection().deleteMany({});
   await getUsersCollection().deleteMany({ _id: { $in: TEST_USER_IDS } });
   await getUsersCollection().insertMany([
-    userDocument(ORGANIZER_ID, "DOSEN", true, "+628111111111", true),
-    userDocument(PARTICIPANT_ID, "ADMIN", true, "+628122222222", true),
-    userDocument(INACTIVE_ID, "DOSEN", false, "+628133333333", true),
+    userDocument(ORGANIZER_ID, "DOSEN"),
+    userDocument(PARTICIPANT_ID, "ADMIN"),
+    userDocument(INACTIVE_ID, "DOSEN", false),
     userDocument(DELEGATE_ID, "DOSEN"),
     userDocument(ORPHAN_ID, "DOSEN"),
-    userDocument(UNVERIFIED_ID, "ADMIN", true, "+628155555555", false),
+    userDocument(UNVERIFIED_ID, "ADMIN"),
   ]);
 });
 
@@ -473,7 +452,6 @@ describe("meeting reminder delivery", () => {
         recipientKind: "USER",
         recipientId: ORGANIZER_ID.toString(),
         scheduledFor,
-        channel: "EMAIL",
       },
       "pending",
       NOW,
@@ -526,7 +504,6 @@ describe("meeting reminder delivery", () => {
         recipientKind: "USER",
         recipientId: ORGANIZER_ID.toString(),
         scheduledFor: NOW,
-        channel: "EMAIL",
       },
       "pending",
       NOW,
@@ -558,59 +535,8 @@ describe("meeting reminder delivery", () => {
   });
 });
 
-describe("WhatsApp channel", () => {
-  it("requires a valid number and active consent", async () => {
-    const meeting = await insertMeeting({
-      participantIds: [PARTICIPANT_ID, UNVERIFIED_ID, DELEGATE_ID],
-    });
-    const { adapter, messages } = fakeAdapter({ channel: "WHATSAPP" });
-
-    await run({ adapter });
-
-    expect(messages.map((message) => message.recipient.userId).sort()).toEqual(
-      [ORGANIZER_ID.toString(), PARTICIPANT_ID.toString()].sort(),
-    );
-    expect(await deliveriesFor(meeting._id!)).toHaveLength(4);
-  });
-
-  it("cancels pending deliveries when consent is revoked", async () => {
-    const meeting = await insertMeeting({
-      participantIds: [],
-      startAt: new Date(NOW.getTime() + 25 * 60 * 60_000),
-      endAt: new Date(NOW.getTime() + 26 * 60 * 60_000),
-    });
-    const { adapter, messages } = fakeAdapter({ channel: "WHATSAPP" });
-
-    await run({ adapter });
-    expect(messages).toHaveLength(0);
-    expect(
-      (await deliveriesFor(meeting._id!)).filter(
-        (delivery) => delivery.status === "pending",
-      ),
-    ).toHaveLength(2);
-
-    await getUsersCollection().updateOne(
-      { _id: ORGANIZER_ID },
-      { $set: { whatsappOptIn: false, whatsappOptInAt: null } },
-    );
-    await run({ adapter, now: new Date(NOW.getTime() + 60 * 60_000 + 1) });
-
-    expect(messages).toHaveLength(0);
-    const deliveries = await deliveriesFor(meeting._id!);
-    expect(
-      deliveries.filter((delivery) => delivery.status === "pending"),
-    ).toHaveLength(0);
-    expect(
-      deliveries.filter((delivery) => delivery.status === "cancelled"),
-    ).toHaveLength(2);
-    expect(
-      deliveries.every(
-        (delivery) => delivery.lastFailureReason === "recipient_ineligible",
-      ),
-    ).toBe(true);
-  });
-
-  it("treats historical EMAIL rows without a channel as EMAIL", async () => {
+describe("historical deliveries", () => {
+  it("keeps an existing delivery row instead of inserting a duplicate", async () => {
     const meeting = await insertMeeting({ participantIds: [] });
     await getMeetingReminderDeliveriesCollection().insertOne({
       meetingId: meeting._id!,
@@ -645,128 +571,9 @@ describe("WhatsApp channel", () => {
     expect(day[0]?.status).toBe("sent");
     expect(deliveries).toHaveLength(2);
   });
-
-  it("does not let historical EMAIL deliveries suppress WHATSAPP", async () => {
-    const meeting = await insertMeeting({ participantIds: [] });
-    const scheduledFor = new Date(NOW.getTime());
-    await getMeetingReminderDeliveriesCollection().insertOne({
-      meetingId: meeting._id!,
-      meetingStartAt: meeting.startAt,
-      intervalMinutes: 1440,
-      recipientKind: "USER",
-      recipientId: ORGANIZER_ID.toString(),
-      scheduledFor,
-      channel: "EMAIL",
-      status: "sent",
-      attempts: 1,
-      nextAttemptAt: null,
-      leaseOwner: null,
-      leaseExpiresAt: null,
-      lastAttemptAt: NOW,
-      sentAt: NOW,
-      provider: "legacy-email",
-      providerMessageId: "legacy-email-message",
-      lastFailureReason: null,
-      createdAt: NOW,
-      updatedAt: NOW,
-    });
-
-    const { adapter, messages } = fakeAdapter({ channel: "WHATSAPP" });
-    await run({ adapter });
-
-    expect(messages).toHaveLength(1);
-    const deliveries = await deliveriesFor(meeting._id!);
-    const whatsapp = deliveries.find(
-      (delivery) =>
-        delivery.channel === "WHATSAPP" && delivery.intervalMinutes === 1440,
-    );
-    const email = deliveries.find(
-      (delivery) =>
-        delivery.channel === "EMAIL" && delivery.intervalMinutes === 1440,
-    );
-    expect(whatsapp?.status).toBe("sent");
-    expect(email?.status).toBe("sent");
-    expect(deliveries).toHaveLength(3);
-  });
-
-  it("cancels pending EMAIL deliveries after switching channels", async () => {
-    const meeting = await insertMeeting({
-      participantIds: [],
-      startAt: new Date(NOW.getTime() + 25 * 60 * 60_000),
-      endAt: new Date(NOW.getTime() + 26 * 60 * 60_000),
-    });
-    const { adapter: emailAdapter, messages } = fakeAdapter();
-    await run({ adapter: emailAdapter });
-    expect(messages).toHaveLength(0);
-
-    const { adapter: whatsappAdapter } = fakeAdapter({ channel: "WHATSAPP" });
-    await run({ adapter: whatsappAdapter });
-
-    const blocked = await deliveriesFor(meeting._id!);
-    expect(
-      blocked.filter((delivery) => delivery.channel === "WHATSAPP"),
-    ).toHaveLength(0);
-    expect(
-      blocked.filter(
-        (delivery) =>
-          delivery.channel !== "WHATSAPP" && delivery.status === "pending",
-      ),
-    ).toHaveLength(2);
-
-    await run({
-      adapter: whatsappAdapter,
-      now: new Date(
-        NOW.getTime() + meetingReminderChannelLeaseMs(config.pollMs) + 1,
-      ),
-    });
-
-    const deliveries = await deliveriesFor(meeting._id!);
-    const emailPending = deliveries.filter(
-      (delivery) =>
-        delivery.channel !== "WHATSAPP" && delivery.status === "pending",
-    );
-    const emailCancelled = deliveries.filter(
-      (delivery) =>
-        delivery.channel !== "WHATSAPP" && delivery.status === "cancelled",
-    );
-    expect(emailPending).toHaveLength(0);
-    expect(emailCancelled).toHaveLength(2);
-    expect(
-      deliveries.filter(
-        (delivery) =>
-          delivery.channel === "WHATSAPP" && delivery.status === "pending",
-      ),
-    ).toHaveLength(2);
-  });
-  it("does not let EMAIL and WHATSAPP cycles run as different channels concurrently", async () => {
-    const meeting = await insertMeeting({
-      participantIds: [],
-      startAt: new Date(NOW.getTime() + 25 * 60 * 60_000),
-      endAt: new Date(NOW.getTime() + 26 * 60 * 60_000),
-    });
-    const email = fakeAdapter();
-    const whatsapp = fakeAdapter({ channel: "WHATSAPP" });
-
-    await Promise.all([
-      run({ adapter: email.adapter, instanceId: "email-instance" }),
-      run({ adapter: whatsapp.adapter, instanceId: "whatsapp-instance" }),
-    ]);
-
-    const deliveries = await deliveriesFor(meeting._id!);
-    const emailRows = deliveries.filter(
-      (delivery) => delivery.channel !== "WHATSAPP",
-    );
-    const whatsappRows = deliveries.filter(
-      (delivery) => delivery.channel === "WHATSAPP",
-    );
-    expect(emailRows.length === 0 || whatsappRows.length === 0).toBe(true);
-    expect(deliveries).toHaveLength(2);
-    expect(email.messages).toHaveLength(0);
-    expect(whatsapp.messages).toHaveLength(0);
-  });
 });
 
-describe("channel availability", () => {
+describe("adapter availability", () => {
   it("runs cleanup without dispatching when the adapter is unavailable", async () => {
     const meeting = await insertMeeting({ participantIds: [] });
     const inserted = await insertReminderDeliveryIfAbsent(
@@ -777,7 +584,6 @@ describe("channel availability", () => {
         recipientKind: "USER",
         recipientId: ORGANIZER_ID.toString(),
         scheduledFor: NOW,
-        channel: "EMAIL",
       },
       "pending",
       NOW,
@@ -817,7 +623,6 @@ describe("delivery upsert", () => {
       recipientKind: "USER" as const,
       recipientId: ORGANIZER_ID.toString(),
       scheduledFor: NOW,
-      channel: "WHATSAPP" as const,
     };
 
     const first = await insertReminderDeliveryIfAbsent(key, "pending", NOW);

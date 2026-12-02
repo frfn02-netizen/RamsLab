@@ -1,54 +1,9 @@
 import bcrypt from "bcrypt";
-import { ObjectId } from "mongodb";
 
 import { HttpError } from "../../middlewares/error.middleware.js";
 import { generateTemporaryPassword } from "../auth/auth.utils.js";
-import {
-  findUserNotificationPreferences,
-  getUsersCollection,
-  updateUserNotificationPreferences,
-} from "./user.repository.js";
-import type {
-  NotificationPreferenceError,
-  NotificationPreferenceUpdate,
-} from "./notification-preferences.js";
-import { USER_ROLES, type UserNotificationPreferences } from "./user.types.js";
-
-function notificationPreferenceMessage(
-  reason: NotificationPreferenceError,
-): string {
-  switch (reason) {
-    case "number_required":
-      return "A WhatsApp number is required when consent is active";
-    case "missing_country_code":
-      return "Include the country code, for example +62";
-    case "empty_number":
-      return "The WhatsApp number is empty";
-    case "invalid_number":
-    default:
-      return "Enter a valid international WhatsApp number";
-  }
-}
-
-export async function getNotificationPreferences(
-  userId: ObjectId,
-): Promise<UserNotificationPreferences> {
-  const preferences = await findUserNotificationPreferences(userId);
-  if (!preferences) throw new HttpError(404, "User not found");
-  return preferences;
-}
-
-export async function updateNotificationPreferences(
-  userId: ObjectId,
-  update: NotificationPreferenceUpdate,
-): Promise<UserNotificationPreferences> {
-  const result = await updateUserNotificationPreferences(userId, update);
-  if (!result) throw new HttpError(404, "User not found");
-  if (!result.ok) {
-    throw new HttpError(400, notificationPreferenceMessage(result.reason));
-  }
-  return result.value;
-}
+import { getUsersCollection } from "./user.repository.js";
+import { USER_ROLES } from "./user.types.js";
 
 export interface CreateAlumniUserInput {
   email: string;
