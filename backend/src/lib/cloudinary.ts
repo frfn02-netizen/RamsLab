@@ -2,6 +2,8 @@ import { v2 as cloudinary, type UploadApiResponse } from "cloudinary";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 
+import { env } from "../config/env.js";
+
 const CLOUDINARY_FOLDER = "rams-platform/profile-photos";
 const SITE_CONTENT_IMAGE_FOLDER = "rams-platform/site-content/images";
 const RESEARCH_AREA_FOLDER = "rams-platform/research-areas";
@@ -14,7 +16,7 @@ const PUBLIC_SERVICE_FOLDER = "rams-platform/public-services";
 const MEETING_ATTACHMENT_FOLDER = "rams-platform/meetings";
 
 function ensureCloudinaryConfigured() {
-  if (!process.env.CLOUDINARY_URL) {
+  if (!env.CLOUDINARY_URL) {
     throw new Error("CLOUDINARY_URL is not configured");
   }
 

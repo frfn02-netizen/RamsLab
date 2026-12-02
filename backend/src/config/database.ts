@@ -1,21 +1,14 @@
-import "dotenv/config";
 import { MongoClient, Db } from "mongodb";
 
-const uri = process.env.MONGODB_URI;
-const dbName = process.env.DB_NAME;
+import { env } from "./env.js";
+
+const uri = env.MONGODB_URI;
+const dbName = env.DB_NAME;
 const TEST_DATABASE_NAME = "rams_platform_security_test";
-
-if (!uri) {
-  throw new Error("MONGODB_URI is not defined");
-}
-
-if (!dbName) {
-  throw new Error("DB_NAME is not defined");
-}
 
 export function assertDatabaseNameAllowed(
   databaseName: string,
-  nodeEnv = process.env.NODE_ENV,
+  nodeEnv = env.NODE_ENV,
 ): void {
   if (nodeEnv === "test" && databaseName !== TEST_DATABASE_NAME) {
     throw new Error(

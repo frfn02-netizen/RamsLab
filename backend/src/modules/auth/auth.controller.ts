@@ -24,9 +24,10 @@ import {
   isProduction,
 } from "../../config/security.js";
 import { HttpError } from "../../middlewares/error.middleware.js";
+import { env } from "../../config/env.js";
 
 function cookieDomain() {
-  const domain = process.env.AUTH_COOKIE_DOMAIN?.trim();
+  const domain = env.AUTH_COOKIE_DOMAIN?.trim();
   return domain ? { domain } : {};
 }
 

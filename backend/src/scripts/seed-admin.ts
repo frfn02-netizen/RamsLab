@@ -1,10 +1,8 @@
 import bcrypt from "bcrypt";
-import dotenv from "dotenv";
 import { getUsersCollection } from "../modules/users/user.repository.js";
 import { connectDatabase } from "../config/database.js";
+import { env } from "../config/env.js";
 import { USER_ROLES } from "../modules/users/user.types.js";
-
-dotenv.config();
 
 async function seedAdmin() {
   try {
@@ -12,8 +10,8 @@ async function seedAdmin() {
 
     const users = getUsersCollection();
 
-    const email = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
-    const password = process.env.SEED_ADMIN_PASSWORD;
+    const email = env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
+    const password = env.SEED_ADMIN_PASSWORD;
     if (!email || !password || password.length < 12) {
       throw new Error(
         "SEED_ADMIN_EMAIL and a 12+ character SEED_ADMIN_PASSWORD are required",

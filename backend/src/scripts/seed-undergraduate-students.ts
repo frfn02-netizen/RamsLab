@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { connectDatabase } from "../config/database.js";
+import { env } from "../config/env.js";
 import { uploadProfilePhoto } from "../lib/cloudinary.js";
 import { createStudentIndexes } from "../modules/students/student.index.js";
 import { getStudentCollection } from "../modules/students/student.repository.js";
@@ -128,19 +129,19 @@ const undergraduateStudents: UndergraduateSeed[] = [
 ];
 
 function assertDevelopmentEnvironment() {
-  if (process.env.NODE_ENV === "production") {
+  if (env.NODE_ENV === "production") {
     throw new Error("Refusing to seed undergraduate students in production");
   }
-  if (process.env.DB_NAME !== DEVELOPMENT_DB_NAME) {
+  if (env.DB_NAME !== DEVELOPMENT_DB_NAME) {
     throw new Error(
-      `Refusing to seed: DB_NAME must be ${DEVELOPMENT_DB_NAME} (received ${process.env.DB_NAME ?? "undefined"})`,
+      `Refusing to seed: DB_NAME must be ${DEVELOPMENT_DB_NAME} (received ${env.DB_NAME ?? "undefined"})`,
     );
   }
 }
 
 function photoPath() {
-  return process.env.UNDERGRADUATE_SEED_PHOTO_PATH
-    ? path.resolve(process.env.UNDERGRADUATE_SEED_PHOTO_PATH)
+  return env.UNDERGRADUATE_SEED_PHOTO_PATH
+    ? path.resolve(env.UNDERGRADUATE_SEED_PHOTO_PATH)
     : DEFAULT_PHOTO_PATH;
 }
 

@@ -1,10 +1,11 @@
 import type { Request, Response } from "express";
 
+import { env } from "../../config/env.js";
 import { readMeetingReminderConfig } from "../../config/meeting-reminders.js";
 import { runMeetingReminderCycle } from "./meeting-reminder.service.js";
 
 function validCronAuthorization(request: Request) {
-  const secret = process.env.CRON_SECRET?.trim();
+  const secret = env.CRON_SECRET?.trim();
   const authorization = request.get("authorization");
   return Boolean(
     secret && authorization && authorization === `Bearer ${secret}`,

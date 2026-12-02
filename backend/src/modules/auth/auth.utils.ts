@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import type { SignOptions } from "jsonwebtoken";
 import type { JwtPayload } from "./auth.types.js";
 import { USER_ROLES } from "../users/user.types.js";
+import { env } from "../../config/env.js";
 
 const JWT_ISSUER = "rams-platform-api";
 const TEMPORARY_PASSWORD_UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -13,7 +14,7 @@ const PASSWORD_RESET_TOKEN_BYTES = 32;
 const DEFAULT_PASSWORD_RESET_TTL_MINUTES = 60;
 
 function getJwtSecret(): string {
-  const secret = process.env.JWT_SECRET;
+  const secret = env.JWT_SECRET;
 
   if (!secret) {
     throw new Error("JWT_SECRET is not defined in environment variables");
@@ -27,7 +28,7 @@ function getJwtSecret(): string {
 }
 
 function getJwtExpiresIn(): SignOptions["expiresIn"] {
-  return (process.env.JWT_EXPIRES_IN ?? "1d") as SignOptions["expiresIn"];
+  return (env.JWT_EXPIRES_IN ?? "1d") as SignOptions["expiresIn"];
 }
 
 export function generateAccessToken(payload: JwtPayload): string {
@@ -112,7 +113,7 @@ export function hashPasswordResetToken(token: string): string {
 }
 
 export function getPasswordResetTokenExpiry(now = new Date()): Date {
-  const configured = Number(process.env.PASSWORD_RESET_TOKEN_TTL_MINUTES);
+  const configured = Number(env.PASSWORD_RESET_TOKEN_TTL_MINUTES);
   const minutes =
     Number.isInteger(configured) && configured > 0
       ? configured
@@ -121,7 +122,7 @@ export function getPasswordResetTokenExpiry(now = new Date()): Date {
 }
 
 export async function waitForPasswordResetFloor(): Promise<void> {
-  const configured = Number(process.env.PASSWORD_RESET_MIN_RESPONSE_MS);
+  const configured = Number(env.PASSWORD_RESET_MIN_RESPONSE_MS);
   const base =
     Number.isInteger(configured) && configured >= 0 ? configured : 250;
   const jitter = randomInt(0, 150);

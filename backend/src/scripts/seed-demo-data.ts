@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { basename } from "node:path";
 import { connectDatabase } from "../config/database.js";
+import { env } from "../config/env.js";
 import { createPublicationIndexes } from "../modules/publications/publication.index.js";
 import {
   getPublicationsCollection,
@@ -1771,7 +1772,7 @@ async function seedVideos() {
 }
 
 async function main() {
-  if (process.env.NODE_ENV === "production") {
+  if (env.NODE_ENV === "production") {
     console.error("❌ Refusing to seed demo data in production");
     process.exit(1);
   }

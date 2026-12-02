@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import { isIP } from "node:net";
 
+import { env } from "./env.js";
+
 export const AUTH_COOKIE_NAME = "rams_access_token";
 
 export const SECURITY_LIMITS = {
@@ -40,7 +42,7 @@ function isValidCidr(token: string) {
 }
 
 export function getTrustProxySetting(): boolean | number | string {
-  const raw = process.env.TRUST_PROXY?.trim();
+  const raw = env.TRUST_PROXY?.trim();
   if (!raw) {
     if (isProduction()) {
       throw new Error(
@@ -86,7 +88,7 @@ export function getTrustProxySetting(): boolean | number | string {
 }
 
 export function isTrustProxyConfigured(): boolean {
-  return Boolean(process.env.TRUST_PROXY?.trim());
+  return Boolean(env.TRUST_PROXY?.trim());
 }
 
 export function getTrustProxyMode(): "disabled" | "hop-count" | "trusted-list" {
@@ -96,7 +98,7 @@ export function getTrustProxyMode(): "disabled" | "hop-count" | "trusted-list" {
 }
 
 export function isProduction() {
-  return process.env.NODE_ENV === "production";
+  return env.NODE_ENV === "production";
 }
 
 export function getPrimaryFrontendOrigin(): string {
@@ -104,11 +106,7 @@ export function getPrimaryFrontendOrigin(): string {
 }
 
 export function getFrontendBasePath(): string {
-  const raw = (
-    process.env.FRONTEND_BASE_PATH ??
-    process.env.BASE_PATH ??
-    ""
-  ).trim();
+  const raw = (env.FRONTEND_BASE_PATH ?? env.BASE_PATH ?? "").trim();
   if (!raw || raw === "/") return "";
   const withLeadingSlash = raw.startsWith("/") ? raw : `/${raw}`;
   return withLeadingSlash.replace(/\/+$/, "");
@@ -117,7 +115,7 @@ export function getFrontendBasePath(): string {
 const DEVELOPMENT_ORIGINS = ["http://localhost:3000", "http://127.0.0.1:3000"];
 
 export function getAllowedOrigins(): string[] {
-  const configured = process.env.FRONTEND_URL ?? "http://localhost:3000";
+  const configured = env.FRONTEND_URL ?? "http://localhost:3000";
   const origins = configured
     .split(",")
     .map((origin) => origin.trim())
@@ -154,12 +152,12 @@ export function getAllowedOrigins(): string[] {
 export function validateProductionSecurityConfiguration(): void {
   if (!isProduction()) return;
 
-  const secret = process.env.JWT_SECRET;
+  const secret = env.JWT_SECRET;
   if (!secret || secret.length < 32 || secret.includes("replace-with")) {
     throw new Error("Production requires a strong JWT_SECRET");
   }
 
-  if (!process.env.FRONTEND_URL) {
+  if (!env.FRONTEND_URL) {
     throw new Error("Production requires an explicit FRONTEND_URL");
   }
 

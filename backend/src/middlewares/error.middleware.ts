@@ -2,6 +2,8 @@ import type { ErrorRequestHandler, RequestHandler } from "express";
 import { MongoServerError } from "mongodb";
 import { ZodError } from "zod";
 
+import { env } from "../config/env.js";
+
 export class HttpError extends Error {
   constructor(
     public readonly statusCode: number,
@@ -36,7 +38,7 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, _next) => {
     }
   }
 
-  const isProduction = process.env.NODE_ENV === "production";
+  const isProduction = env.NODE_ENV === "production";
   // Parser failures above are expected client errors, not server faults. Keep
   // unexpected errors visible without flooding test and development output
   // with their parser stack traces.

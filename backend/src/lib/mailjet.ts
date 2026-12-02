@@ -1,5 +1,7 @@
 // Generic Mailjet transport. Mailjet is reserved for the H-24h meeting
 // reminder engine; password reset and lecturer onboarding do not send email.
+import { env } from "../config/env.js";
+
 const MAILJET_SEND_ENDPOINT = "https://api.mailjet.com/v3.1/send";
 const MAILJET_TIMEOUT_MS = 8000;
 const EMAIL_PATTERN = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
@@ -63,13 +65,12 @@ export function setMailjetTransportForTesting(impl: typeof fetch | null) {
 }
 
 function readConfiguration(): MailjetConfiguration {
-  const apiKey = process.env.MAILJET_API_KEY?.trim();
+  const apiKey = env.MAILJET_API_KEY?.trim();
   const secretKey =
-    process.env.MAILJET_SECRET_KEY?.trim() ||
-    process.env.MAILJET_API_SECRET?.trim();
-  const senderEmail = process.env.MAILJET_SENDER_EMAIL?.trim();
+    env.MAILJET_SECRET_KEY?.trim() || env.MAILJET_API_SECRET?.trim();
+  const senderEmail = env.MAILJET_SENDER_EMAIL?.trim();
   const senderName =
-    process.env.MAILJET_SENDER_NAME?.replace(/[\r\n]+/g, " ")
+    env.MAILJET_SENDER_NAME?.replace(/[\r\n]+/g, " ")
       .replace(/\s+/g, " ")
       .trim() || DEFAULT_SENDER_NAME;
 
@@ -91,8 +92,8 @@ export function isMailjetConfigured(): boolean {
 
 export function isMailjetDryRun(): boolean {
   return (
-    process.env.NODE_ENV === "test" ||
-    process.env.MAILJET_DRY_RUN?.trim().toLowerCase() === "true"
+    env.NODE_ENV === "test" ||
+    env.MAILJET_DRY_RUN?.trim().toLowerCase() === "true"
   );
 }
 
@@ -106,9 +107,7 @@ export function getMailjetConfigurationDiagnostics(): MailjetDiagnostics {
     mailjetSecretKeyConfigured: Boolean(config.secretKey),
     mailjetSenderEmailConfigured: Boolean(config.senderEmail),
     mailjetSenderDomain: config.senderEmail?.match(/@([^>\s]+)$/)?.[1] ?? null,
-    mailjetSenderNameConfigured: Boolean(
-      process.env.MAILJET_SENDER_NAME?.trim(),
-    ),
+    mailjetSenderNameConfigured: Boolean(env.MAILJET_SENDER_NAME?.trim()),
     dryRun: isMailjetDryRun(),
   };
 }

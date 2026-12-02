@@ -1,5 +1,7 @@
 import { ObjectId } from "mongodb";
 
+import { env } from "./env.js";
+
 export function parseMeetingHighlightedUserIds(
   raw: string | undefined,
 ): ReadonlySet<string> {
@@ -18,7 +20,7 @@ export function parseMeetingHighlightedUserIds(
 }
 
 export const MEETINGS_HIGHLIGHTED_USER_IDS = parseMeetingHighlightedUserIds(
-  process.env.MEETINGS_HIGHLIGHTED_USER_IDS,
+  env.MEETINGS_HIGHLIGHTED_USER_IDS,
 );
 
 export function isMeetingHighlightedUser(

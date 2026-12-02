@@ -3,6 +3,7 @@ import bcrypt from "bcrypt";
 import { ObjectId } from "mongodb";
 
 import { connectDatabase, getDatabase } from "../config/database.js";
+import { env } from "../config/env.js";
 import { createUserIndexes } from "../modules/users/user.index.js";
 import { getUsersCollection } from "../modules/users/user.repository.js";
 import { USER_ROLES, type User } from "../modules/users/user.types.js";
@@ -79,17 +80,17 @@ const developmentEmails = {
 } as const;
 
 function assertDevelopmentEnvironment() {
-  if (process.env.DB_NAME !== DEVELOPMENT_DB_NAME) {
+  if (env.DB_NAME !== DEVELOPMENT_DB_NAME) {
     throw new Error(
-      `Refusing development seed: DB_NAME must be ${DEVELOPMENT_DB_NAME} (received ${process.env.DB_NAME ?? "undefined"})`,
+      `Refusing development seed: DB_NAME must be ${DEVELOPMENT_DB_NAME} (received ${env.DB_NAME})`,
     );
   }
   for (const name of [
     "SEED_ADMIN_PASSWORD",
     "SEED_DOSEN_PASSWORD",
     "SEED_ALUMNI_PASSWORD",
-  ]) {
-    const password = process.env[name];
+  ] as const) {
+    const password = env[name];
     if (!password || password.length < 12) {
       throw new Error(`${name} is required and must be at least 12 characters`);
     }
@@ -123,17 +124,17 @@ async function seedUsers() {
   const admin = await upsertUser(
     developmentEmails.admin,
     USER_ROLES.ADMIN,
-    process.env.SEED_ADMIN_PASSWORD!,
+    env.SEED_ADMIN_PASSWORD!,
   );
   const dosen = await upsertUser(
     developmentEmails.dosen,
     USER_ROLES.DOSEN,
-    process.env.SEED_DOSEN_PASSWORD!,
+    env.SEED_DOSEN_PASSWORD!,
   );
   const alumni = await upsertUser(
     developmentEmails.alumni,
     USER_ROLES.ALUMNI,
-    process.env.SEED_ALUMNI_PASSWORD!,
+    env.SEED_ALUMNI_PASSWORD!,
   );
   return { admin, dosen, alumni };
 }

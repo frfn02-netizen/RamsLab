@@ -1,8 +1,4 @@
-import dotenv from "dotenv";
-
 import { connectDatabase, getDatabase } from "../config/database.js";
-
-dotenv.config();
 
 async function migrate() {
   const apply = process.argv.includes("--apply");
