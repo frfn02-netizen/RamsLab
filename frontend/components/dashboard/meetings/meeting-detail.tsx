@@ -17,7 +17,7 @@ import {
   deleteMeeting,
   getMeeting,
 } from "@/lib/api/meetings";
-import { formatBytes, formatTimeRange } from "@/lib/meetings/calendar";
+import { formatTimeRange } from "@/lib/meetings/calendar";
 import { safeHttpUrl } from "@/lib/meetings/mode";
 import { getMeetingStatus, meetingStatusLabel } from "@/lib/meetings/status";
 import type { Meeting, MeetingUserSummary } from "@/types/meetings";
@@ -30,14 +30,11 @@ type IconName =
   | "clock"
   | "video"
   | "edit"
-  | "paperclip"
   | "people"
   | "link"
   | "location"
   | "trash"
-  | "external"
-  | "eye"
-  | "download";
+  | "external";
 
 const ICON_PATHS: Record<IconName, string[]> = {
   calendar: [
@@ -52,9 +49,6 @@ const ICON_PATHS: Record<IconName, string[]> = {
   edit: [
     "m4 16.5-.8 3.3 3.3-.8L18.8 6.7a2.3 2.3 0 00-3.3-3.3L4 16.5Z",
     "m13.5 5.5 3 3",
-  ],
-  paperclip: [
-    "m8.5 12.5 5.7-5.7a3 3 0 114.3 4.3l-7.1 7.1a4.5 4.5 0 01-6.4-6.4l7-7",
   ],
   people: [
     "M9 10.5a3.25 3.25 0 100-6.5 3.25 3.25 0 000 6.5Z",
@@ -75,11 +69,6 @@ const ICON_PATHS: Record<IconName, string[]> = {
   external: [
     "M11 4h5v5M16 4l-7 7M14 11v4a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h4",
   ],
-  eye: [
-    "M2.5 12s3.4-5 9.5-5 9.5 5 9.5 5-3.4 5-9.5 5-9.5-5-9.5-5Z",
-    "M12 14.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5Z",
-  ],
-  download: ["M12 3.5v11M7.5 10.5 12 15l4.5-4.5M4 19.5h16"],
 };
 
 function Icon({
@@ -104,32 +93,6 @@ function Icon({
         <path key={path} d={path} />
       ))}
     </svg>
-  );
-}
-
-function FileIcon({ pdf = false }: { pdf?: boolean }) {
-  return (
-    <span
-      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-lg ${
-        pdf
-          ? "bg-[#FBE9E7] text-[var(--rams-red)]"
-          : "bg-[#F4F1EA] text-[#6B6A64]"
-      }`}
-    >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="h-6 w-6"
-        aria-hidden="true"
-      >
-        <path d="M6 3.5h7l5 5v11a1 1 0 01-1 1H6a1 1 0 01-1-1v-15a1 1 0 011-1Z" />
-        <path d="M13 3.5v5h5M8 14h8M8 17h5" />
-      </svg>
-    </span>
   );
 }
 
@@ -188,7 +151,7 @@ export default function MeetingDetail({
 }: {
   id: string;
   basePath?: string;
-  calendarPath?: string;
+  calendarPath?: string | null;
 }) {
   const router = useRouter();
   const { success, error: notifyError } = useToast();
@@ -301,15 +264,8 @@ export default function MeetingDetail({
 
   const status = getMeetingStatus(meeting);
   const statusLabel = meetingStatusLabel(status);
-  const attachments = Array.isArray(meeting.attachments)
-    ? meeting.attachments
-    : [];
   const participants = Array.isArray(meeting.participants)
     ? meeting.participants
-    : [];
-  const pics = Array.isArray(meeting.pics) ? meeting.pics : [];
-  const additionalPics = Array.isArray(meeting.additionalPics)
-    ? meeting.additionalPics
     : [];
   const canCancel =
     (meeting.canCancel ?? meeting.canEdit) &&
@@ -415,13 +371,15 @@ export default function MeetingDetail({
                   Cancel meeting
                 </button>
               )}
-              <Link
-                href={calendarPath}
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-[#DCD6CE] bg-white px-5 py-2.5 text-sm font-semibold text-[var(--rams-charcoal)] transition hover:border-[var(--rams-red)]/45 hover:text-[var(--rams-red)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rams-red)] focus-visible:ring-offset-2"
-              >
-                <Icon name="calendar" className="h-5 w-5" />
-                Open in calendar
-              </Link>
+              {calendarPath && (
+                <Link
+                  href={calendarPath}
+                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-[#DCD6CE] bg-white px-5 py-2.5 text-sm font-semibold text-[var(--rams-charcoal)] transition hover:border-[var(--rams-red)]/45 hover:text-[var(--rams-red)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rams-red)] focus-visible:ring-offset-2"
+                >
+                  <Icon name="calendar" className="h-5 w-5" />
+                  Open in calendar
+                </Link>
+              )}
             </div>
 
             <div className="mt-8 space-y-5">
@@ -438,77 +396,6 @@ export default function MeetingDetail({
                 <p className="mt-4 whitespace-pre-line text-sm leading-6 text-[#4F4B46]">
                   {meeting.description || "No description was added."}
                 </p>
-              </section>
-
-              <section className={`${PANEL} px-5 py-5 sm:px-6 sm:py-6`}>
-                <div className="flex items-center justify-between gap-3 border-b border-stone-200 pb-4">
-                  <div className="flex items-center gap-3">
-                    <Icon
-                      name="paperclip"
-                      className="h-6 w-6 text-[var(--rams-red)]"
-                    />
-                    <h2 className="font-display text-[1.05rem] font-semibold text-[var(--rams-charcoal)]">
-                      Attachments
-                      <span className="ml-1 font-normal text-[#6B6A64]">
-                        ({attachments.length})
-                      </span>
-                    </h2>
-                  </div>
-                </div>
-                {attachments.length === 0 ? (
-                  <p className="mt-4 rounded-lg border border-dashed border-[#DCD6CE] px-4 py-5 text-sm text-[#6B6A64]">
-                    No attachments were added to this meeting.
-                  </p>
-                ) : (
-                  <ul className="mt-4 space-y-2">
-                    {attachments.map((attachment) => (
-                      <li
-                        key={attachment.id}
-                        className="flex items-center gap-3 rounded-lg px-1 py-2"
-                      >
-                        <FileIcon
-                          pdf={attachment.mimeType === "application/pdf"}
-                        />
-                        <a
-                          href={attachment.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={attachment.filename}
-                          className="min-w-0 flex-1 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rams-red)] focus-visible:ring-offset-2"
-                        >
-                          <span className="block break-all text-sm font-semibold text-[var(--rams-charcoal)]">
-                            {attachment.filename}
-                          </span>
-                          <span className="mt-1 block text-xs text-[#6B6A64]">
-                            {formatBytes(attachment.size)} ·{" "}
-                            {attachment.mimeType.split("/")[1]?.toUpperCase() ??
-                              "FILE"}
-                          </span>
-                        </a>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <a
-                            href={attachment.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label={`Open ${attachment.filename}`}
-                            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#DCD6CE] text-[#5D5953] transition hover:border-[var(--rams-red)]/40 hover:text-[var(--rams-red)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rams-red)] focus-visible:ring-offset-2"
-                          >
-                            <Icon name="eye" className="h-5 w-5" />
-                          </a>
-                          <a
-                            href={attachment.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label={`Download ${attachment.filename}`}
-                            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#DCD6CE] text-[#5D5953] transition hover:border-[var(--rams-red)]/40 hover:text-[var(--rams-red)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rams-red)] focus-visible:ring-offset-2"
-                          >
-                            <Icon name="download" className="h-5 w-5" />
-                          </a>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
               </section>
 
               <section className={`${PANEL} px-5 py-5 sm:px-6 sm:py-6`}>
@@ -698,71 +585,32 @@ export default function MeetingDetail({
                   People in charge
                 </h2>
               </div>
-              {meeting.primaryPic || pics.length ? (
-                <div className="mt-2 space-y-4">
-                  {meeting.primaryPic && (
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A867D]">
-                        Primary PIC
-                      </p>
-                      <div className="mt-2 flex items-center gap-3">
-                        <Initials
-                          value={picDisplayName(meeting.primaryPic)}
-                          className="h-9 w-9 shrink-0"
-                        />
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-semibold text-[var(--rams-charcoal)]">
-                            {picDisplayName(meeting.primaryPic)}
-                          </span>
-                          <span className="mt-0.5 block truncate text-xs text-[#6B6A64]">
-                            {meeting.primaryPic.email}
-                          </span>
-                        </span>
-                        <Badge
-                          tone={
-                            meeting.primaryPic.role === "ADMIN"
-                              ? "red"
-                              : "neutral"
-                          }
-                        >
-                          {meeting.primaryPic.role}
-                        </Badge>
-                      </div>
-                    </div>
-                  )}
-                  {additionalPics.length > 0 && (
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A867D]">
-                        Additional PICs
-                      </p>
-                      <ul className="mt-2 divide-y divide-stone-200">
-                        {additionalPics.map((pic) => (
-                          <li
-                            key={pic.id}
-                            className="flex items-center gap-3 py-3"
-                          >
-                            <Initials
-                              value={picDisplayName(pic)}
-                              className="h-9 w-9 shrink-0"
-                            />
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-semibold text-[var(--rams-charcoal)]">
-                                {picDisplayName(pic)}
-                              </span>
-                              <span className="mt-0.5 block truncate text-xs text-[#6B6A64]">
-                                {pic.email}
-                              </span>
-                            </span>
-                            <Badge
-                              tone={pic.role === "ADMIN" ? "red" : "neutral"}
-                            >
-                              {pic.role}
-                            </Badge>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
+              {meeting.primaryPic ? (
+                <div className="mt-2">
+                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A867D]">
+                    Primary PIC
+                  </p>
+                  <div className="mt-2 flex items-center gap-3">
+                    <Initials
+                      value={picDisplayName(meeting.primaryPic)}
+                      className="h-9 w-9 shrink-0"
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold text-[var(--rams-charcoal)]">
+                        {picDisplayName(meeting.primaryPic)}
+                      </span>
+                      <span className="mt-0.5 block truncate text-xs text-[#6B6A64]">
+                        {meeting.primaryPic.email}
+                      </span>
+                    </span>
+                    <Badge
+                      tone={
+                        meeting.primaryPic.role === "ADMIN" ? "red" : "neutral"
+                      }
+                    >
+                      {meeting.primaryPic.role}
+                    </Badge>
+                  </div>
                 </div>
               ) : (
                 <p className="mt-4 text-sm text-[#6B6A64]">
@@ -782,7 +630,7 @@ export default function MeetingDetail({
                     Delete meeting
                   </h2>
                   <p className="mt-1 text-xs leading-5 text-[#6B5753]">
-                    Remove this meeting and its attachments permanently.
+                    Remove this meeting permanently.
                   </p>
                 </div>
                 <Button

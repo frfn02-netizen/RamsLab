@@ -575,11 +575,7 @@
     "accessRestricted": "Ruang kerja ini hanya tersedia untuk akun staf RAMS.",
     "created": "Rapat berhasil dijadwalkan.",
     "updated": "Rapat berhasil diperbarui.",
-    "additionalReminderEmailsLabel": "Email pengingat tambahan",
-    "additionalReminderEmailsHint": "Opsional. Staf tanpa akun menerima pengingat H-24 jam di alamat ini. Pisahkan beberapa email dengan koma.",
-    "additionalReminderEmailsInvalid": "Masukkan hanya alamat email yang valid pada daftar pengingat.",
-    "selectAllParticipants": "Pilih semua",
-    "selectedParticipants": "{selected} dari {total} dipilih"
+    "titleLabel": "Judul Rapat"
   },
   "dashboardDosen": {
     "createdTitle": "Dosen berhasil dibuat",

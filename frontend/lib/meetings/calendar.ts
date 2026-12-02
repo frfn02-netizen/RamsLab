@@ -27,11 +27,13 @@ export function startOfMonth(year: number, month: number) {
 export function buildMonthGrid(year: number, month: number): CalendarDay[] {
   const first = startOfMonth(year, month);
   const mondayOffset = (first.getDay() + 6) % 7;
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const weekCount = Math.ceil((mondayOffset + daysInMonth) / 7);
   const gridStart = new Date(first);
   gridStart.setDate(first.getDate() - mondayOffset);
   gridStart.setHours(0, 0, 0, 0);
 
-  return Array.from({ length: 42 }, (_, index) => {
+  return Array.from({ length: weekCount * 7 }, (_, index) => {
     const date = new Date(gridStart);
     date.setDate(gridStart.getDate() + index);
     return {
@@ -94,12 +96,6 @@ export function formatDurationCompact(
   const hours = Math.floor(minutes / 60);
   const remainder = minutes % 60;
   return remainder === 0 ? `${hours}h` : `${hours}h ${remainder}m`;
-}
-
-export function formatBytes(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 export function toDateInput(date: Date) {

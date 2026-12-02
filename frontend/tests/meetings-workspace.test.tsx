@@ -7,12 +7,9 @@ import {
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import MeetingsCalendarPage from "@/app/(internal)/meetings/calendar/page";
-import MeetingsMinePage from "@/app/(internal)/meetings/mine/page";
 import DashboardMeetingsPage from "@/app/(internal)/dashboard/meetings/page";
 import DashboardMeetingsCalendarPage from "@/app/(internal)/dashboard/meetings/calendar/page";
 import MeetingsOverview from "@/components/meetings-workspace/overview";
-import MyMeetings from "@/components/meetings-workspace/my-meetings";
 import MeetingsWorkspaceGuard from "@/components/meetings-workspace/workspace-guard";
 import MeetingsWorkspaceShell from "@/components/meetings-workspace/workspace-shell";
 import { meetingGreeting } from "@/lib/meetings/greeting";
@@ -81,8 +78,6 @@ vi.mock("@/lib/api/meetings", () => ({
   updateMeeting: vi.fn(),
   deleteMeeting: vi.fn(),
   checkMeetingConflicts: vi.fn(),
-  uploadMeetingAttachment: vi.fn(),
-  removeMeetingAttachment: vi.fn(),
   getUserDirectory: vi.fn(),
 }));
 
@@ -102,7 +97,6 @@ function makeMeeting(
     participants: [],
     participantIds: [],
     meetingLink: null,
-    attachments: [],
     createdAt: "2031-02-01T00:00:00.000Z",
     updatedAt: "2031-02-01T00:00:00.000Z",
     canEdit: true,
@@ -154,7 +148,7 @@ function makeCalendarEvent(
 }
 
 describe("meetings workspace shell", () => {
-  it("renders the workspace identity and primary navigation without an admin exit for dosen", () => {
+  it("renders the workspace identity and Overview as the only destination", () => {
     render(
       <MeetingsWorkspaceShell>
         <div>Workspace content</div>
@@ -168,39 +162,11 @@ describe("meetings workspace shell", () => {
     expect(screen.getAllByText("DOSEN").length).toBeGreaterThan(0);
 
     const hrefs = navLinks().map((anchor) => anchor.getAttribute("href"));
-    expect(hrefs).toEqual(
-      expect.arrayContaining([
-        "/meetings",
-        "/meetings/calendar",
-        "/meetings/mine",
-      ]),
-    );
+    expect(hrefs).toEqual(["/meetings"]);
+    expect(hrefs).not.toContain("/meetings/calendar");
+    expect(hrefs).not.toContain("/meetings/mine");
     expect(hrefs).not.toContain("/dashboard");
     expect(hrefs).not.toContain("/dashboard/meetings");
-  });
-
-  it("shows the shared agenda and My Meetings to lecturers", () => {
-    state.user = {
-      id: "user-1",
-      email: "dosen@example.com",
-      role: "DOSEN",
-      isActive: true,
-    };
-
-    render(
-      <MeetingsWorkspaceShell>
-        <div>Workspace content</div>
-      </MeetingsWorkspaceShell>,
-    );
-
-    const hrefs = navLinks().map((anchor) => anchor.getAttribute("href"));
-    expect(hrefs).toEqual(
-      expect.arrayContaining([
-        "/meetings",
-        "/meetings/calendar",
-        "/meetings/mine",
-      ]),
-    );
   });
 
   it("keeps DOSEN on the standalone /meetings workspace with its greeting", async () => {
@@ -216,11 +182,9 @@ describe("meetings workspace shell", () => {
       ),
     ).toBeInTheDocument();
 
-    const hrefs = navLinks().map((anchor) => anchor.getAttribute("href"));
-    expect(new Set(hrefs)).toEqual(
-      new Set(["/meetings", "/meetings/calendar", "/meetings/mine"]),
+    expect(new Set(navLinks().map((anchor) => anchor.getAttribute("href")))).toEqual(
+      new Set(["/meetings"]),
     );
-    expect(hrefs).not.toContain("/dashboard/meetings");
     expect(screen.getByRole("link", { name: /^Overview/ })).toHaveAttribute(
       "aria-current",
       "page",
@@ -246,45 +210,9 @@ describe("meetings workspace shell", () => {
     );
   });
 
-  it("marks the active navigation item for the current route", () => {
-    state.pathname = "/meetings/calendar";
-
-    render(
-      <MeetingsWorkspaceShell>
-        <div>Calendar content</div>
-      </MeetingsWorkspaceShell>,
-    );
-
-    expect(screen.getByRole("link", { name: /^Calendar/ })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    expect(screen.getByRole("link", { name: /^Overview/ })).not.toHaveAttribute(
-      "aria-current",
-    );
-    expect(screen.getAllByText("Calendar").length).toBeGreaterThan(0);
-  });
-
-  it("keeps the overview active only on the workspace root", () => {
-    state.pathname = "/meetings/mine";
-
-    render(
-      <MeetingsWorkspaceShell>
-        <div>Mine</div>
-      </MeetingsWorkspaceShell>,
-    );
-
-    expect(screen.getByRole("link", { name: /^My Meetings/ })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    expect(screen.getByRole("link", { name: /^Overview/ })).not.toHaveAttribute(
-      "aria-current",
-    );
-  });
-
-  it("treats create, detail, and edit routes as part of the overview section", () => {
+  it("keeps Overview active on create, detail, and edit routes", () => {
     for (const pathname of [
+      "/meetings",
       "/meetings/new",
       "/meetings/m1",
       "/meetings/m1/edit",
@@ -365,7 +293,7 @@ describe("meetings workspace shell", () => {
       name: "Meetings workspace navigation",
     });
 
-    fireEvent.click(within(dialog).getByRole("link", { name: /^Calendar/ }));
+    fireEvent.click(within(dialog).getByRole("link", { name: /^Overview/ }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
@@ -375,7 +303,7 @@ describe("meetings workspace guard", () => {
   it("redirects unauthenticated visitors to login with the next route", async () => {
     state.status = "unauthenticated";
     state.user = null;
-    state.pathname = "/meetings/mine";
+    state.pathname = "/meetings";
 
     render(
       <MeetingsWorkspaceGuard>
@@ -384,9 +312,7 @@ describe("meetings workspace guard", () => {
     );
 
     await waitFor(() =>
-      expect(state.replace).toHaveBeenCalledWith(
-        "/login?next=%2Fmeetings%2Fmine",
-      ),
+      expect(state.replace).toHaveBeenCalledWith("/login?next=%2Fmeetings"),
     );
     expect(
       screen.getByRole("status", { name: "Checking your session" }),
@@ -394,7 +320,7 @@ describe("meetings workspace guard", () => {
     expect(screen.queryByText("Protected")).not.toBeInTheDocument();
   });
 
-  it("keeps alumni and other roles out of the workspace", async () => {
+  it("keeps alumni out of the workspace", async () => {
     state.user = {
       id: "alumni-1",
       email: "alumni@example.com",
@@ -412,27 +338,6 @@ describe("meetings workspace guard", () => {
       expect(state.replace).toHaveBeenCalledWith("/dashboard/alumni/profile"),
     );
     expect(screen.queryByText("Protected")).not.toBeInTheDocument();
-  });
-
-  it("denies alumni access to the meetings workspace", async () => {
-    state.user = {
-      id: "alumni-1",
-      email: "alumni@example.com",
-      role: "ALUMNI",
-      isActive: true,
-    };
-    state.pathname = "/meetings/calendar";
-
-    render(
-      <MeetingsWorkspaceGuard>
-        <div>Agenda</div>
-      </MeetingsWorkspaceGuard>,
-    );
-
-    await waitFor(() =>
-      expect(state.replace).toHaveBeenCalledWith("/dashboard/alumni/profile"),
-    );
-    expect(screen.queryByText("Agenda")).not.toBeInTheDocument();
   });
 
   it("sends accounts that must change their password to the password screen", async () => {
@@ -522,7 +427,7 @@ describe("meetings workspace overview", () => {
     );
   });
 
-  it("highlights the next upcoming meeting and lists later ones", async () => {
+  it("highlights the next upcoming meeting in the spotlight card", async () => {
     state.getMeetingAgenda.mockResolvedValue({
       items: [
         makeMeeting({
@@ -550,55 +455,98 @@ describe("meetings workspace overview", () => {
 
     render(<MeetingsOverview />);
 
+    const spotlight = await screen.findByRole("region", {
+      name: /next meeting/i,
+    });
     await waitFor(() =>
-      expect(screen.getByText("Weekly sync")).toBeInTheDocument(),
+      expect(within(spotlight).getByText("Weekly sync")).toBeInTheDocument(),
     );
-
+    expect(within(spotlight).queryByText("Kickoff")).not.toBeInTheDocument();
+    expect(
+      within(spotlight).getByRole("link", { name: /View Details/i }),
+    ).toHaveAttribute("href", "/meetings/next");
     expect(state.getMeetings).not.toHaveBeenCalled();
-    const featured = screen
-      .getByRole("link", { name: "Open meeting" })
-      .closest("article");
-    expect(featured).not.toBeNull();
     expect(
-      within(featured as HTMLElement).getByText("Weekly sync"),
-    ).toBeInTheDocument();
-    expect(
-      within(featured as HTMLElement).queryByText("Kickoff"),
+      screen.queryByRole("region", { name: "Upcoming meetings" }),
     ).not.toBeInTheDocument();
-
-    expect(screen.getByText("Design review")).toBeInTheDocument();
-    const recent = screen.getByRole("region", { name: "Recent meetings" });
-    expect(within(recent).getByText("Kickoff")).toBeInTheDocument();
-    expect(within(recent).getByText("RAMS Test Client")).toHaveClass(
-      "font-bold",
-      "text-neutral-900",
-    );
-    expect(within(recent).queryByText("Weekly sync")).not.toBeInTheDocument();
     expect(
-      within(featured as HTMLElement).getByText("RAMS Test Client"),
-    ).toHaveClass("font-bold", "text-white");
-    expect(screen.getByRole("link", { name: "Open meeting" })).toHaveAttribute(
-      "href",
-      "/meetings/next",
-    );
+      screen.queryByRole("region", { name: "Recent meetings" }),
+    ).not.toBeInTheDocument();
   });
 
-  it("replaces the monthly calendar grid with a structured agenda", async () => {
+  it("renders the interactive monthly calendar below the stats", async () => {
+    render(<MeetingsOverview />);
+
+    expect(await screen.findByLabelText("Month calendar")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Upcoming meetings" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Open monthly calendar" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "My Meetings" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /View full calendar/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the calendar beside stacked upcoming highlights with compact cells", async () => {
+    render(<MeetingsOverview />);
+
+    const calendar = await screen.findByLabelText("Month calendar");
+    const layout = calendar.parentElement as HTMLElement;
+    expect(layout.className).toContain(
+      "lg:grid-cols-[minmax(0,1fr)_320px]",
+    );
+    expect(layout.className).toContain("items-start");
+
+    const highlights = await screen.findByRole("complementary", {
+      name: "Upcoming meeting highlights",
+    });
+    expect(layout).toContainElement(highlights);
+
+    const dayButton = screen
+      .getAllByRole("button")
+      .find((button) => button.getAttribute("aria-pressed") !== null);
+    expect(dayButton?.className).toContain("min-h-[64px]");
+    expect(dayButton?.className).toContain("xl:min-h-[76px]");
+    expect(dayButton?.className).toContain("rounded-xl");
+
+    const selected = screen
+      .getAllByRole("button")
+      .find((button) => button.getAttribute("aria-pressed") === "true");
+    expect(selected?.className).toContain("bg-red-50/70");
+    expect(selected?.className).toContain("border-red-200");
+  });
+
+  it("lists upcoming meetings in a single unified card with divided rows", async () => {
+    const start = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    const end = new Date(start.getTime() + 60 * 60 * 1000);
+
     state.getMeetingAgenda.mockResolvedValue({
       items: [
-        makeMeeting({
-          _id: "next",
-          title: "Weekly sync",
+        makeCalendarEvent({
+          _id: "highlight-1",
+          title: "First highlight",
           canViewDetails: true,
-          startAt: "2031-03-01T09:00:00.000Z",
-          endAt: "2031-03-01T10:00:00.000Z",
+          status: "UPCOMING",
+          clientName: "Client One",
+          mode: "OFFLINE",
+          location: "Room 4",
+          primaryPicName: "Pak Dhimas",
+          startAt: start.toISOString(),
+          endAt: end.toISOString(),
         }),
-        makeMeeting({
-          _id: "later",
-          title: "Design review",
+        makeCalendarEvent({
+          _id: "highlight-2",
+          title: "Second highlight",
           canViewDetails: true,
-          startAt: "2031-03-05T09:00:00.000Z",
-          endAt: "2031-03-05T10:00:00.000Z",
+          status: "UPCOMING",
+          clientName: "Client Two",
+          mode: "ONLINE",
+          location: null,
+          startAt: new Date(start.getTime() + 2 * 60 * 60 * 1000).toISOString(),
+          endAt: new Date(start.getTime() + 3 * 60 * 60 * 1000).toISOString(),
         }),
       ],
       pagination: { limit: 200, offset: 0, hasMore: false, nextOffset: null },
@@ -606,42 +554,61 @@ describe("meetings workspace overview", () => {
 
     render(<MeetingsOverview />);
 
-    expect(
-      await screen.findByRole("heading", { name: "Upcoming meetings" }),
-    ).toBeInTheDocument();
-
-    expect(
-      document.querySelector('[aria-labelledby="month-calendar-heading"]'),
-    ).toBeNull();
-    expect(
-      screen.queryByText(/active days? this month/),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText(/^\d+ scheduled$/)).not.toBeInTheDocument();
-
-    const upcoming = screen.getByRole("region", {
-      name: "Upcoming meetings",
+    const highlights = await screen.findByRole("complementary", {
+      name: "Upcoming meeting highlights",
     });
-    expect(
-      await within(upcoming).findByRole("link", { name: /Design review/ }),
-    ).toHaveAttribute("href", "/meetings/later");
-    expect(within(upcoming).getByText("RAMS Test Client")).toHaveClass(
-      "font-bold",
-      "text-neutral-900",
+
+    await waitFor(() =>
+      expect(
+        within(highlights).getByText("First highlight"),
+      ).toBeInTheDocument(),
+    );
+    expect(within(highlights).getByText("Second highlight")).toBeInTheDocument();
+    expect(within(highlights).getByText("Upcoming meetings")).toBeInTheDocument();
+    expect(within(highlights).getAllByRole("listitem")).toHaveLength(2);
+
+    const card = highlights.firstElementChild as HTMLElement;
+    expect(card.className).toContain("rounded-2xl");
+    expect(card.className).toContain("bg-white");
+    expect(card.querySelector(".divide-y")).not.toBeNull();
+    expect(card.querySelector(".bg-emerald-50\\/60")).toBeNull();
+    expect(card.querySelector(".bg-indigo-50\\/60")).toBeNull();
+
+    expect(within(highlights).getByText("Offline · Room 4")).toBeInTheDocument();
+    expect(within(highlights).getByText("Online")).toBeInTheDocument();
+    expect(within(highlights).getAllByText("Scheduled")).toHaveLength(2);
+
+    const [firstAction, secondAction] = within(highlights).getAllByRole(
+      "link",
+      { name: /View Details/i },
+    );
+    expect(firstAction).toHaveAttribute("href", "/meetings/highlight-1");
+    expect(secondAction).toHaveAttribute("href", "/meetings/highlight-2");
+
+    const emptyDay = screen
+      .getAllByRole("button")
+      .find(
+        (button) =>
+          button.getAttribute("aria-pressed") !== null &&
+          (button.getAttribute("aria-label") ?? "").includes(", 0 meetings"),
+      );
+    expect(emptyDay).toBeTruthy();
+    fireEvent.click(emptyDay as HTMLElement);
+
+    await waitFor(() =>
+      expect(
+        within(highlights).getByText("No meetings on this day"),
+      ).toBeInTheDocument(),
     );
     expect(
-      within(upcoming).getByRole("link", { name: /View full calendar/ }),
-    ).toHaveAttribute("href", "/meetings/calendar");
-
-    expect(
-      screen.getByRole("link", { name: "Open monthly calendar" }),
-    ).toHaveAttribute("href", "/meetings/calendar");
-    expect(screen.getByRole("link", { name: "My Meetings" })).toHaveAttribute(
+      within(highlights).getByRole("link", { name: "Schedule for this day" }),
+    ).toHaveAttribute(
       "href",
-      "/meetings/mine",
+      expect.stringMatching(/^\/meetings\/new\?date=/),
     );
   });
 
-  it("shows two distinct summary metrics instead of duplicate counters", async () => {
+  it("keeps a compact summary beside the schedule heading", async () => {
     state.getMeetingAgenda.mockResolvedValue({
       items: [
         makeMeeting({
@@ -657,13 +624,16 @@ describe("meetings workspace overview", () => {
 
     render(<MeetingsOverview />);
 
-    expect(await screen.findByText("Meetings this month")).toBeInTheDocument();
-    expect(screen.getByText("Still upcoming")).toBeInTheDocument();
+    const summary = screen.getByLabelText("Meeting summary");
+    await waitFor(() =>
+      expect(within(summary).getByText("0 this month")).toBeInTheDocument(),
+    );
+    expect(within(summary).getByText("1 upcoming")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Meetings Schedule" }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Scheduled this month")).not.toBeInTheDocument();
     expect(screen.queryByText("On the agenda")).not.toBeInTheDocument();
-
-    const summary = screen.getByLabelText("Meeting summary");
-    expect(within(summary).getAllByRole("article")).toHaveLength(2);
   });
 
   it("renders a clear empty state when nothing is scheduled", async () => {
@@ -672,14 +642,15 @@ describe("meetings workspace overview", () => {
     await waitFor(() =>
       expect(screen.getByText("No upcoming meetings")).toBeInTheDocument(),
     );
-    expect(screen.getByRole("link", { name: "Open calendar" })).toHaveAttribute(
-      "href",
-      "/meetings/calendar",
-    );
-    expect(screen.getByRole("link", { name: "My Meetings" })).toHaveAttribute(
-      "href",
-      "/meetings/mine",
-    );
+    expect(
+      screen.queryByRole("link", { name: "Open calendar" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "My Meetings" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getAllByRole("link", { name: "Schedule meeting" }).length,
+    ).toBeGreaterThan(0);
   });
 
   it("shows an error state when the meetings API fails", async () => {
@@ -695,110 +666,7 @@ describe("meetings workspace overview", () => {
   });
 });
 
-describe("my meetings", () => {
-  it("lists only meetings created by the signed-in user", async () => {
-    state.user = {
-      id: "user-1",
-      email: "dosen@example.com",
-      role: "ADMIN",
-      isActive: true,
-    };
-    state.getMeetings.mockResolvedValue([
-      makeMeeting({ _id: "owned", title: "Weekly sync" }),
-      makeMeeting({
-        _id: "owned-and-participant",
-        title: "Design review created by me",
-        startAt: "2031-03-02T09:00:00.000Z",
-        endAt: "2031-03-02T10:00:00.000Z",
-        participantIds: ["user-1", "user-2"],
-      }),
-      makeMeeting({
-        _id: "participant-only",
-        title: "Design review owned by someone else",
-        startAt: "2031-03-03T09:00:00.000Z",
-        endAt: "2031-03-03T10:00:00.000Z",
-        createdBy: { id: "user-2", email: "other@example.com", role: "DOSEN" },
-        participantIds: ["user-1"],
-      }),
-      makeMeeting({
-        _id: "unrelated",
-        title: "Unrelated planning",
-        startAt: "2031-03-04T09:00:00.000Z",
-        endAt: "2031-03-04T10:00:00.000Z",
-        createdBy: { id: "user-2", email: "other@example.com", role: "DOSEN" },
-      }),
-    ]);
-
-    render(<MyMeetings />);
-
-    await waitFor(() =>
-      expect(screen.getByText("Weekly sync")).toBeInTheDocument(),
-    );
-    expect(screen.getByText("Design review created by me")).toBeInTheDocument();
-    expect(
-      screen.queryByText("Design review owned by someone else"),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText("Unrelated planning")).not.toBeInTheDocument();
-    expect(screen.queryByText("Participant")).not.toBeInTheDocument();
-  });
-
-  it("highlights meetings that involve the configured user", async () => {
-    state.getMeetings.mockResolvedValue([
-      makeMeeting({
-        _id: "highlighted",
-        title: "Highlighted ownership sync",
-        involvesHighlightedUser: true,
-      }),
-    ]);
-
-    render(<MyMeetings />);
-
-    const title = await screen.findByText("Highlighted ownership sync");
-    expect(title).toHaveClass("text-[var(--rams-red)]");
-    expect(screen.getByText("Involves Pak Dhimas")).toBeInTheDocument();
-  });
-
-  it("uses a creator-only empty state when the user has participant access only", async () => {
-    state.getMeetings.mockResolvedValue([
-      makeMeeting({
-        title: "Participant-only meeting",
-        createdBy: { id: "user-2", email: "other@example.com", role: "DOSEN" },
-        participantIds: ["user-1"],
-      }),
-    ]);
-
-    render(<MyMeetings />);
-
-    expect(await screen.findByText("No meetings yet")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "When you create a meeting, it will appear here with its agenda and attachments.",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText("Participant-only meeting"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("separates past meetings from the upcoming agenda", async () => {
-    state.getMeetings.mockResolvedValue([
-      makeMeeting({
-        _id: "old",
-        title: "Old sync",
-        startAt: "2020-01-10T09:00:00.000Z",
-        endAt: "2020-01-10T10:00:00.000Z",
-      }),
-    ]);
-
-    render(<MyMeetings />);
-
-    await waitFor(() =>
-      expect(screen.getByText("Old sync")).toBeInTheDocument(),
-    );
-    expect(screen.getByRole("heading", { name: "Past" })).toBeInTheDocument();
-    expect(screen.getByText(/No upcoming meetings/)).toBeInTheDocument();
-  });
-
+describe("meeting calendar", () => {
   it("shows client, mode, and physical location on offline meeting cards", async () => {
     const start = new Date();
     start.setHours(9, 0, 0, 0);
@@ -822,7 +690,7 @@ describe("my meetings", () => {
       pagination: { limit: 200, offset: 0, hasMore: false, nextOffset: null },
     });
 
-    render(<MeetingsCalendarPage />);
+    render(<DashboardMeetingsCalendarPage />);
 
     expect(await screen.findByText("Offline card")).toBeInTheDocument();
     expect(state.getMeetings).not.toHaveBeenCalled();
@@ -877,7 +745,7 @@ describe("my meetings", () => {
       pagination: { limit: 200, offset: 0, hasMore: false, nextOffset: null },
     });
 
-    render(<MeetingsCalendarPage />);
+    render(<DashboardMeetingsCalendarPage />);
 
     expect(await screen.findByText("Offline sync")).toBeInTheDocument();
     expect(state.getMeetings).not.toHaveBeenCalled();
@@ -925,7 +793,7 @@ describe("my meetings", () => {
       pagination: { limit: 200, offset: 0, hasMore: false, nextOffset: null },
     });
 
-    render(<MeetingsCalendarPage />);
+    render(<DashboardMeetingsCalendarPage />);
 
     const title = await screen.findByText("Highlighted calendar sync");
     expect(title).toHaveClass("text-[var(--rams-red)]");
@@ -954,7 +822,7 @@ describe("my meetings", () => {
       pagination: { limit: 200, offset: 0, hasMore: false, nextOffset: null },
     });
 
-    render(<MeetingsCalendarPage />);
+    render(<DashboardMeetingsCalendarPage />);
 
     expect(await screen.findByText("Legacy sync")).toBeInTheDocument();
     expect(state.getMeetings).not.toHaveBeenCalled();
@@ -989,7 +857,7 @@ describe("my meetings", () => {
       pagination: { limit: 200, offset: 0, hasMore: false, nextOffset: null },
     });
 
-    render(<MeetingsCalendarPage />);
+    render(<DashboardMeetingsCalendarPage />);
 
     expect(await screen.findByText("Missing mode sync")).toBeInTheDocument();
     expect(state.getMeetings).not.toHaveBeenCalled();
@@ -1005,7 +873,7 @@ describe("my meetings", () => {
   it("shows a calendar error state when the agenda request fails", async () => {
     state.getMeetingAgenda.mockRejectedValue(new Error("network"));
 
-    render(<MeetingsCalendarPage />);
+    render(<DashboardMeetingsCalendarPage />);
 
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent(
@@ -1013,11 +881,6 @@ describe("my meetings", () => {
       ),
     );
     expect(state.getMeetings).not.toHaveBeenCalled();
-  });
-
-  it("serves My Meetings at /meetings/mine", async () => {
-    render(<MeetingsMinePage />);
-    expect(await screen.findByText("No meetings yet")).toBeInTheDocument();
   });
 
   it("serves the dashboard meetings calendar without resolving it as a meeting id", async () => {

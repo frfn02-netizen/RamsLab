@@ -15,10 +15,6 @@ import {
 const NAV_ICONS: Record<string, string> = {
   "/meetings":
     "M3 3h5.5v5.5H3zM11.5 3H17v5.5h-5.5zM3 11.5h5.5V17H3zM11.5 11.5H17V17h-5.5z",
-  "/meetings/calendar":
-    "M4 4.5h12a1 1 0 011 1V16a1 1 0 01-1 1H4a1 1 0 01-1-1V5.5a1 1 0 011-1zM6 2.5v3M14 2.5v3M3 8.5h14M7 12h.01M10 12h.01M13 12h.01",
-  "/meetings/mine":
-    "M7.5 9.5a2.75 2.75 0 100-5.5 2.75 2.75 0 000 5.5zM2.5 17c0-2.4 2.24-4.25 5-4.25s5 1.85 5 4.25M13.5 5.5h4M13.5 9h4M13.5 12.5h2.5",
 };
 
 function NavIcon({ href }: { href: string }) {
@@ -234,56 +230,30 @@ export default function MeetingsWorkspaceShell({
       </aside>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex min-h-12 shrink-0 items-center justify-between gap-3 border-b border-[#E7E2D8] bg-white px-4 sm:px-5">
-          <div className="flex min-w-0 items-center gap-3">
-            <button
-              type="button"
-              aria-label="Open meetings navigation"
-              aria-expanded={mobileOpen}
-              aria-controls="meetings-workspace-mobile-navigation"
-              onClick={() => setMobileOpen(true)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#E7E2D8] text-[#6B6A64] transition hover:text-[var(--rams-charcoal)] lg:hidden"
-            >
-              <svg
-                viewBox="0 0 20 20"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                className="h-[18px] w-[18px]"
-                aria-hidden="true"
-              >
-                <path d="M3 5.5h14M3 10h14M3 14.5h14" />
-              </svg>
-            </button>
-            <p className="hidden text-[0.66rem] font-semibold uppercase tracking-[0.16em] text-[#A8A399] sm:block">
-              RAMS Meetings
-            </p>
-          </div>
-
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="hidden min-w-0 text-right sm:block">
-              <p className="max-w-48 truncate text-[0.72rem] font-medium text-[var(--rams-charcoal)]">
-                {user?.email ?? "Authenticated user"}
-              </p>
-              <p className="text-[0.56rem] font-bold uppercase tracking-[0.14em] text-[#A8A399]">
-                {user?.role ?? "User"}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => void logout()}
-              className="hidden h-8 items-center rounded-md border border-[#E7E2D8] px-2.5 text-[0.7rem] font-semibold text-[#6B6A64] transition hover:border-[#D8D0C2] hover:text-[var(--rams-charcoal)] sm:inline-flex"
-            >
-              Sign out
-            </button>
-            <span
-              className="flex h-7 w-7 items-center justify-center rounded-full bg-[#F1EDE5] text-[0.56rem] font-bold uppercase tracking-wide text-[#6B6A64] sm:hidden"
+        <header className="flex min-h-11 shrink-0 items-center gap-3 border-b border-[#E7E2D8] bg-white px-4 sm:px-5">
+          <button
+            type="button"
+            aria-label="Open meetings navigation"
+            aria-expanded={mobileOpen}
+            aria-controls="meetings-workspace-mobile-navigation"
+            onClick={() => setMobileOpen(true)}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#E7E2D8] text-[#6B6A64] transition hover:text-[var(--rams-charcoal)] lg:hidden"
+          >
+            <svg
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              className="h-[18px] w-[18px]"
               aria-hidden="true"
             >
-              {initialsOf(user?.email)}
-            </span>
-          </div>
+              <path d="M3 5.5h14M3 10h14M3 14.5h14" />
+            </svg>
+          </button>
+          <p className="hidden text-[0.66rem] font-semibold uppercase tracking-[0.16em] text-[#A8A399] sm:block">
+            RAMS Meetings
+          </p>
         </header>
 
         <main className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto">

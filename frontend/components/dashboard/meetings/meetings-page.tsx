@@ -16,44 +16,209 @@ import {
   formatDurationCompact,
   formatMonthYear,
   formatTime,
+  formatTimeRange,
   groupByDay,
   isSameDay,
   monthVisibleRange,
   startOfDay,
 } from "@/lib/meetings/calendar";
 import { meetingModeAriaLabel, meetingModeLabel } from "@/lib/meetings/mode";
+import { meetingPlaceSummary } from "@/lib/meetings/venue";
 import { meetingToCalendarEvent } from "@/lib/meetings/calendar-event";
 import { canCreateMeetings } from "@/lib/authz";
-import { meetingStatusLabel } from "@/lib/meetings/status";
+import { meetingPlanLabel, meetingStatusLabel } from "@/lib/meetings/status";
 import type { MeetingCalendarEvent } from "@/types/meetings";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-function CalendarModeMarker({ mode }: { mode: MeetingCalendarEvent["mode"] }) {
-  const shape =
-    mode === undefined
-      ? "rounded-full border border-dashed border-[#8A867D] bg-transparent"
-      : mode === "ONLINE"
-        ? "rounded-full border border-[var(--rams-red)] bg-white"
-        : mode === "OFFLINE"
-          ? "rounded-full bg-[var(--rams-red)]"
-          : "rounded-[1px] bg-[#B8B1A8]";
-
+function CalendarIcon({ className = "h-5 w-5" }: { className?: string }) {
   return (
-    <span className={`h-1.5 w-1.5 shrink-0 ${shape}`} aria-hidden="true" />
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+      <path d="M7.5 3v4M16.5 3v4M3.5 9.5h17" />
+    </svg>
+  );
+}
+
+function ChevronIcon() {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+      aria-hidden="true"
+    >
+      <path d="m8 5 5 5-5 5" />
+    </svg>
+  );
+}
+
+function highlightStatus(meeting: MeetingCalendarEvent, now: number) {
+  if (meeting.status) return meeting.status;
+  if (now >= new Date(meeting.endAt).getTime()) return "PAST" as const;
+  if (now >= new Date(meeting.startAt).getTime()) return "ONGOING" as const;
+  return "UPCOMING" as const;
+}
+
+function formatHighlightDay(value: string) {
+  const date = new Date(value);
+  const dayDiff = Math.round(
+    (startOfDay(date).getTime() - startOfDay(new Date()).getTime()) /
+      86_400_000,
+  );
+  const monthDay = date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+
+  if (dayDiff === 0) return `Today, ${monthDay}`;
+  if (dayDiff === 1) return `Tomorrow, ${monthDay}`;
+  if (dayDiff === -1) return `Yesterday, ${monthDay}`;
+
+  return date.toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+function statusDotTone(status: ReturnType<typeof highlightStatus>) {
+  if (status === "ONGOING") return "bg-emerald-500";
+  if (status === "UPCOMING") return "bg-red-600";
+  return "bg-stone-400";
+}
+
+function UpcomingMeetingsCard({
+  meetings,
+  selectedDate,
+  basePath,
+  canCreate,
+  nowMs,
+}: {
+  meetings: MeetingCalendarEvent[];
+  selectedDate: Date;
+  basePath: string;
+  canCreate: boolean;
+  nowMs: number;
+}) {
+  return (
+    <div className="rounded-2xl border border-stone-200/80 bg-white p-4 shadow-sm">
+      <div className="flex items-center justify-between gap-2">
+        <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-400">
+          <CalendarIcon className="h-3.5 w-3.5" />
+          Upcoming meetings
+        </p>
+        <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-stone-500">
+          {meetings.length}
+        </span>
+      </div>
+
+      {meetings.length === 0 ? (
+        <div className="flex flex-col items-center px-2 pb-1 pt-5 text-center">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-stone-100 text-stone-400">
+            <CalendarIcon className="h-4 w-4" />
+          </span>
+          <p className="mt-2.5 text-sm font-semibold text-stone-800">
+            No meetings on this day
+          </p>
+          <p className="mt-0.5 text-xs leading-5 text-stone-500">
+            {formatDayLong(selectedDate)}
+          </p>
+          {canCreate && (
+            <div className="mt-3">
+              <LinkButton href={`${basePath}/new?date=${dayKey(selectedDate)}`}>
+                Schedule for this day
+              </LinkButton>
+            </div>
+          )}
+        </div>
+      ) : (
+        <ul className="mt-2 divide-y divide-red-200/80">
+          {meetings.map((meeting) => {
+            const status = highlightStatus(meeting, nowMs);
+
+            return (
+              <li
+                key={meeting._id}
+                className="flex flex-col gap-2 py-3 first:pt-2 last:pb-0"
+              >
+                <div className="min-w-0 flex-1">
+                  <p
+                    className={`line-clamp-2 text-sm font-semibold leading-snug ${
+                      meeting.involvesHighlightedUser
+                        ? "text-[var(--rams-red)]"
+                        : "text-stone-900"
+                    }`}
+                  >
+                    {meeting.title}
+                  </p>
+                  <p className="mt-1 text-xs leading-5 text-stone-500">
+                    <span className="tabular-nums">
+                      {formatHighlightDay(meeting.startAt)} ·{" "}
+                      {formatTimeRange(meeting.startAt, meeting.endAt)}
+                    </span>
+                    <span className="mx-1.5 text-stone-300" aria-hidden="true">
+                      ·
+                    </span>
+                    <span>{meetingPlaceSummary(meeting)}</span>
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-stone-50 px-2 py-0.5 text-[10px] font-semibold text-stone-600 ring-1 ring-stone-200/70">
+                    <span
+                      className={`h-1 w-1 rounded-full ${statusDotTone(status)}`}
+                      aria-hidden="true"
+                    />
+                    {meetingPlanLabel(status)}
+                  </span>
+
+                  {meeting.canViewDetails ? (
+                    <Link
+                      href={`${basePath}/${meeting._id}`}
+                      className="group inline-flex items-center gap-0.5 rounded-md px-1.5 py-1 text-xs font-semibold text-stone-600 transition hover:bg-stone-50 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rams-red)]"
+                    >
+                      View Details
+                      <ChevronIcon />
+                    </Link>
+                  ) : (
+                    <span className="px-1.5 text-[11px] font-medium text-stone-400">
+                      Private
+                    </span>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 }
 
 function CalendarSkeleton() {
   return (
-    <div className="rounded-lg border border-[#E7E2D8] bg-white p-4">
+    <div className="self-start rounded-2xl border border-stone-200/80 bg-white p-4">
       <div className="flex items-center justify-between gap-3">
-        <Skeleton className="h-6 w-40" />
-        <Skeleton className="h-9 w-52" />
+        <Skeleton className="h-5 w-32" />
+        <Skeleton className="h-8 w-16" />
       </div>
-      <div className="mt-5 grid grid-cols-7 gap-px overflow-hidden rounded-lg bg-[#EDE8DE]">
-        {Array.from({ length: 42 }).map((_, index) => (
-          <Skeleton key={index} className="h-20 rounded-none bg-white" />
+      <div className="mt-4 grid grid-cols-7 gap-1">
+        {Array.from({ length: 35 }).map((_, index) => (
+          <Skeleton key={index} className="h-[64px] rounded-xl xl:h-[76px]" />
         ))}
       </div>
     </div>
@@ -66,12 +231,16 @@ export default function MeetingsPage({
   description = "Schedule and review internal lab meetings. Select a day to see its agenda.",
   source = "agenda",
   canCreateOverride,
+  embedded = false,
+  showError = true,
 }: {
   basePath?: string;
   title?: string;
   description?: string;
   source?: "agenda" | "accessibles";
   canCreateOverride?: boolean;
+  embedded?: boolean;
+  showError?: boolean;
 }) {
   const { user } = useAuth();
   const canCreate = canCreateOverride ?? canCreateMeetings(user?.role);
@@ -85,6 +254,7 @@ export default function MeetingsPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [nowMs] = useState(() => Date.now());
 
   useEffect(() => {
     let cancelled = false;
@@ -133,6 +303,17 @@ export default function MeetingsPage({
   const byDay = useMemo(() => groupByDay(meetings), [meetings]);
   const selectedMeetings = byDay.get(dayKey(selectedDate)) ?? [];
   const today = startOfDay(new Date());
+  const highlightMeetings = embedded
+    ? isSameDay(selectedDate, today)
+      ? meetings
+          .filter((meeting) => new Date(meeting.endAt).getTime() >= nowMs)
+          .sort(
+            (a, b) =>
+              new Date(a.startAt).getTime() - new Date(b.startAt).getTime(),
+          )
+          .slice(0, 2)
+      : selectedMeetings
+    : [];
 
   function shiftMonth(delta: number) {
     const next = new Date(cursor.getFullYear(), cursor.getMonth() + delta, 1);
@@ -147,28 +328,30 @@ export default function MeetingsPage({
   }
 
   return (
-    <div className="px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-      <div className="mx-auto w-full max-w-[1560px]">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-          <div className="min-w-0">
-            <h1 className="font-display text-[1.75rem] font-semibold tracking-tight text-[var(--rams-charcoal)] sm:text-[2rem]">
-              {title}
-            </h1>
-            <p className="mt-1 max-w-2xl text-sm leading-6 text-[#6B6A64]">
-              {description}
-            </p>
-          </div>
-          {canCreate && (
-            <div className="shrink-0 sm:pb-1">
-              <LinkButton href={`${basePath}/new?date=${dayKey(selectedDate)}`}>
-                Schedule meeting
-              </LinkButton>
+    <div className={embedded ? "min-w-0" : "px-4 py-6 sm:px-6 lg:px-8 lg:py-8"}>
+      <div className={embedded ? "min-w-0" : "mx-auto w-full max-w-[1560px]"}>
+        {!embedded && (
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+            <div className="min-w-0">
+              <h1 className="font-display text-[1.75rem] font-semibold tracking-tight text-[var(--rams-charcoal)] sm:text-[2rem]">
+                {title}
+              </h1>
+              <p className="mt-1 max-w-2xl text-sm leading-6 text-[#6B6A64]">
+                {description}
+              </p>
             </div>
-          )}
-        </div>
+            {canCreate && (
+              <div className="shrink-0 sm:pb-1">
+                <LinkButton href={`${basePath}/new?date=${dayKey(selectedDate)}`}>
+                  Schedule meeting
+                </LinkButton>
+              </div>
+            )}
+          </div>
+        )}
 
-        {error && (
-          <div className="mt-6">
+        {error && showError && (
+          <div className={embedded ? "mb-4" : "mt-6"}>
             <ErrorState
               message={error}
               onRetry={() => setReloadKey((value) => value + 1)}
@@ -177,38 +360,46 @@ export default function MeetingsPage({
         )}
 
         {loading ? (
-          <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+          <div
+            className={
+              embedded
+                ? "grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]"
+                : "mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_350px]"
+            }
+          >
             <CalendarSkeleton />
-            <div className="rounded-lg border border-[#E7E2D8] bg-white p-4">
-              <Skeleton className="h-5 w-48" />
+            <div className="rounded-2xl border border-stone-200/80 bg-white p-4">
+              <Skeleton className="h-3 w-28" />
               <div className="mt-4 space-y-3">
-                <Skeleton className="h-16 w-full rounded-lg" />
-                <Skeleton className="h-16 w-full rounded-lg" />
+                <Skeleton className="h-10 w-full rounded-lg" />
+                <Skeleton className="h-10 w-full rounded-lg" />
               </div>
             </div>
           </div>
         ) : (
-          <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+          <div
+            className={
+              embedded
+                ? "grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]"
+                : "mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_350px]"
+            }
+          >
             <section
               aria-label="Month calendar"
-              className="min-w-0 overflow-hidden rounded-lg border border-[#E7E2D8] bg-white"
+              className="min-w-0 self-start rounded-2xl border border-stone-200/80 bg-white p-4"
             >
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F0ECE4] px-5 py-4">
-                <div className="flex items-baseline gap-3">
-                  <h2 className="font-display text-lg font-semibold tracking-tight text-[var(--rams-charcoal)]">
-                    {formatMonthYear(cursor)}
-                  </h2>
-                  <span className="text-xs font-medium text-[#8A867D]">
-                    {meetings.length} meeting
-                    {meetings.length === 1 ? "" : "s"}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5">
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 pb-3">
+                <p className="min-w-0 truncate text-xs font-medium text-stone-400">
+                  {meetings.length} meeting
+                  {meetings.length === 1 ? "" : "s"}
+                </p>
+
+                <div className="flex items-center justify-center gap-1">
                   <button
                     type="button"
                     aria-label="Show previous month"
                     onClick={() => shiftMonth(-1)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E7E2D8] text-[#6B6A64] transition hover:border-[var(--rams-red)]/40 hover:text-[var(--rams-red)]"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-stone-400 transition hover:bg-stone-50 hover:text-stone-700"
                   >
                     <svg
                       viewBox="0 0 20 20"
@@ -223,18 +414,14 @@ export default function MeetingsPage({
                       <path d="M12 5l-5 5 5 5" />
                     </svg>
                   </button>
-                  <Button
-                    variant="secondary"
-                    className="min-h-8 px-3 py-1 text-xs"
-                    onClick={goToToday}
-                  >
-                    Today
-                  </Button>
+                  <h2 className="min-w-[9rem] text-center font-display text-sm font-semibold tracking-tight text-stone-900 sm:text-base">
+                    {formatMonthYear(cursor)}
+                  </h2>
                   <button
                     type="button"
                     aria-label="Show next month"
                     onClick={() => shiftMonth(1)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E7E2D8] text-[#6B6A64] transition hover:border-[var(--rams-red)]/40 hover:text-[var(--rams-red)]"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-stone-400 transition hover:bg-stone-50 hover:text-stone-700"
                   >
                     <svg
                       viewBox="0 0 20 20"
@@ -250,13 +437,23 @@ export default function MeetingsPage({
                     </svg>
                   </button>
                 </div>
+
+                <div className="justify-self-end">
+                  <Button
+                    variant="secondary"
+                    className="min-h-7 px-2.5 py-0.5 text-[11px]"
+                    onClick={goToToday}
+                  >
+                    Today
+                  </Button>
+                </div>
               </div>
 
-              <div className="grid grid-cols-7 border-b border-[#F0ECE4] bg-[#FBFAF7]">
+              <div className="grid grid-cols-7 gap-1 pb-1.5">
                 {WEEKDAYS.map((weekday) => (
                   <div
                     key={weekday}
-                    className="py-2 text-center text-[0.6rem] font-bold uppercase tracking-[0.14em] text-[#8A867D]"
+                    className="py-0.5 text-center text-[0.58rem] font-semibold uppercase tracking-[0.14em] text-stone-400"
                   >
                     <span className="hidden sm:inline">{weekday}</span>
                     <span className="sm:hidden">{weekday.slice(0, 1)}</span>
@@ -264,11 +461,18 @@ export default function MeetingsPage({
                 ))}
               </div>
 
-              <div className="grid grid-cols-7 gap-px bg-[#EDE8DE]">
+              <div className="grid grid-cols-7 gap-1">
                 {days.map((day) => {
                   const items = byDay.get(day.key) ?? [];
                   const selected = isSameDay(day.date, selectedDate);
                   const isToday = isSameDay(day.date, today);
+                  const first = items[0];
+                  const firstMuted =
+                    first !== undefined &&
+                    (!first.canViewDetails ||
+                      first.status === "PAST" ||
+                      first.status === "CANCELLED");
+
                   return (
                     <button
                       key={day.key}
@@ -278,75 +482,91 @@ export default function MeetingsPage({
                         items.length === 1 ? "" : "s"
                       }`}
                       onClick={() => setSelectedDate(startOfDay(day.date))}
-                      className={`min-h-[5.5rem] p-1.5 text-left align-top transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--rams-red)] sm:min-h-[6.5rem] sm:p-2 ${
+                      className={`rounded-xl border text-left align-top transition ${
+                        embedded
+                          ? "min-h-[64px] p-2 xl:min-h-[76px]"
+                          : "min-h-[5.5rem] p-2 sm:min-h-[6.5rem]"
+                      } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rams-red)] focus-visible:ring-offset-1 ${
                         selected
-                          ? "bg-[#FDF6F1] ring-1 ring-inset ring-[var(--rams-red)]/35"
+                          ? "border-red-200 bg-red-50/70"
                           : day.inMonth
-                            ? "bg-white hover:bg-[#FBFAF7]"
-                            : "bg-stone-50"
+                            ? "border-stone-100 bg-white hover:border-stone-200 hover:bg-stone-50/60"
+                            : "border-stone-100/70 bg-stone-50/40 hover:bg-stone-50/70"
                       }`}
                     >
-                      <span className="flex items-center justify-between">
+                      <span className="flex items-center justify-between gap-1">
                         <span
-                          className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-[0.72rem] font-semibold ${
-                            isToday
-                              ? "bg-[var(--rams-red)] text-white"
-                              : selected
-                                ? "text-[var(--rams-red)]"
+                          className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[0.72rem] font-semibold leading-none ${
+                            selected
+                              ? "bg-red-600 text-white"
+                              : isToday
+                                ? "text-red-600 ring-1 ring-red-200"
                                 : day.inMonth
-                                  ? "text-stone-900"
+                                  ? "text-stone-800"
                                   : "text-stone-400"
                           }`}
                         >
                           {day.date.getDate()}
                         </span>
-                        {selected && (
-                          <span
-                            className="h-2 w-2 rounded-full bg-[var(--rams-red)]"
-                            aria-hidden="true"
-                          />
+                        {embedded && items.length > 1 && (
+                          <span className="hidden text-[9px] font-semibold leading-none tabular-nums text-stone-400 xl:inline">
+                            +{items.length - 1}
+                          </span>
                         )}
                       </span>
 
-                      <span className="mt-1.5 hidden space-y-1 sm:block">
-                        {items.slice(0, 2).map((meeting) => (
-                          <span
-                            key={meeting._id}
-                            className="flex items-center gap-1.5 rounded-md border border-stone-200/80 bg-white px-1.5 py-1"
-                          >
-                            {meeting.canViewDetails ? (
-                              <>
-                                <CalendarModeMarker mode={meeting.mode} />
-                                <span className="sr-only">
-                                  {meetingModeAriaLabel(meeting.mode)}{" "}
-                                </span>
-                              </>
-                            ) : (
-                              <span
-                                className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#B8B1A8]"
-                                aria-hidden="true"
-                              />
-                            )}
+                      {embedded ? (
+                        first && (
+                          <span className="mt-1 hidden min-w-0 items-center gap-1 sm:flex">
                             <span
-                              className={`truncate text-[0.64rem] font-medium leading-4 ${
-                                meeting.involvesHighlightedUser
-                                  ? "text-[var(--rams-red)]"
-                                  : "text-stone-700"
+                              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                                firstMuted ? "bg-stone-300" : "bg-red-600"
                               }`}
-                            >
-                              {formatTime(meeting.startAt)} {meeting.title}
+                              aria-hidden="true"
+                            />
+                            <span className="hidden truncate text-[10px] font-medium leading-4 tabular-nums text-stone-600 xl:inline">
+                              {formatTime(first.startAt)}
                             </span>
                           </span>
-                        ))}
-                        {items.length > 2 && (
-                          <span className="block px-1.5 text-[0.62rem] font-medium text-stone-500">
-                            +{items.length - 2} more
-                          </span>
-                        )}
-                      </span>
+                        )
+                      ) : (
+                        <span className="mt-1.5 hidden space-y-1 sm:block">
+                          {items.slice(0, 2).map((meeting) => {
+                            const muted =
+                              !meeting.canViewDetails ||
+                              meeting.status === "PAST" ||
+                              meeting.status === "CANCELLED";
+                            return (
+                              <span
+                                key={meeting._id}
+                                className={`flex min-w-0 items-center rounded-[3px] border-l-2 px-1.5 py-1 ${
+                                  muted
+                                    ? "border-stone-400 bg-stone-100/80 text-stone-600"
+                                    : "border-red-600 bg-red-50/80 text-stone-900"
+                                }`}
+                              >
+                                <span
+                                  className={`truncate text-[0.64rem] font-medium leading-4 ${
+                                    meeting.involvesHighlightedUser
+                                      ? "text-[var(--rams-red)]"
+                                      : ""
+                                  }`}
+                                >
+                                  {formatTime(meeting.startAt)} {meeting.title}
+                                </span>
+                              </span>
+                            );
+                          })}
+                          {items.length > 2 && (
+                            <span className="block px-1 text-[0.58rem] font-medium leading-3 text-stone-400">
+                              +{items.length - 2} more
+                            </span>
+                          )}
+                        </span>
+                      )}
 
                       {items.length > 0 && (
-                        <span className="mt-1.5 flex gap-0.5 sm:hidden">
+                        <span className="mt-1 flex gap-0.5 sm:hidden">
                           {items.slice(0, 3).map((meeting) => (
                             <span
                               key={meeting._id}
@@ -362,89 +582,115 @@ export default function MeetingsPage({
               </div>
             </section>
 
-            <aside className="min-w-0 xl:sticky xl:top-6 xl:self-start">
-              <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
-                <div className="flex items-baseline justify-between gap-3 border-b border-stone-200/80 px-5 py-4">
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-stone-500">
-                      Selected day
-                    </p>
-                    <h2 className="mt-0.5 text-base font-semibold tracking-tight text-stone-900">
-                      {formatDayLong(selectedDate)}
-                    </h2>
+            <aside
+              aria-label={embedded ? "Upcoming meeting highlights" : undefined}
+              className={`min-w-0 ${
+                embedded ? "" : "lg:sticky lg:top-4 lg:self-start"
+              }`}
+            >
+              {embedded ? (
+                <UpcomingMeetingsCard
+                  meetings={highlightMeetings}
+                  selectedDate={selectedDate}
+                  basePath={basePath}
+                  canCreate={canCreate}
+                  nowMs={nowMs}
+                />
+              ) : (
+                <div className="overflow-hidden rounded-2xl border border-stone-200/80 bg-white">
+                  <div className="flex shrink-0 items-start justify-between gap-3 border-b border-stone-200/60 px-5 py-4">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-stone-400">
+                        Selected day
+                      </p>
+                      <h2 className="mt-1 text-sm font-semibold tracking-tight text-stone-900">
+                        {formatDayLong(selectedDate)}
+                      </h2>
+                    </div>
+                    <span className="inline-flex min-w-6 shrink-0 items-center justify-center rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-stone-500">
+                      {selectedMeetings.length}
+                    </span>
                   </div>
-                  <span className="shrink-0 text-xs font-medium tabular-nums text-stone-500">
-                    {selectedMeetings.length}
-                  </span>
-                </div>
 
-                {selectedMeetings.length === 0 ? (
-                  <div className="px-5 py-10 text-center text-xs text-stone-500">
-                    <p>No meetings on this day.</p>
-                    {canCreate && (
-                      <Link
-                        href={`${basePath}/new?date=${dayKey(selectedDate)}`}
-                        className="mt-3 inline-flex font-semibold text-[var(--rams-red)] transition hover:text-[var(--rams-red-dark)]"
-                      >
-                        Schedule for this day
-                      </Link>
-                    )}
-                  </div>
-                ) : (
-                  <ul className="divide-y divide-stone-100">
-                    {selectedMeetings.map((meeting) => {
-                      const inactive =
-                        meeting.status === "PAST" ||
-                        meeting.status === "CANCELLED";
-                      const statusDot = inactive
-                        ? "bg-stone-300"
-                        : "bg-red-700";
-                      const statusText = inactive
-                        ? "text-stone-500"
-                        : "text-red-700";
-                      const duration = formatDurationCompact(
-                        meeting.startAt,
-                        meeting.endAt,
-                      );
+                  {selectedMeetings.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center px-5 py-12 text-center">
+                      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-stone-100 text-stone-400">
+                        <CalendarIcon className="h-5 w-5" />
+                      </span>
+                      <p className="mt-3 text-sm font-semibold text-stone-800">
+                        No meetings on this day
+                      </p>
+                      <p className="mt-1 max-w-[15rem] text-xs leading-5 text-stone-500">
+                        Pick another day or schedule a new session for this date.
+                      </p>
+                      {canCreate && (
+                        <div className="mt-4">
+                          <LinkButton
+                            href={`${basePath}/new?date=${dayKey(selectedDate)}`}
+                          >
+                            Schedule for this day
+                          </LinkButton>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <ul className="space-y-2 p-3">
+                      {selectedMeetings.map((meeting) => {
+                        const inactive =
+                          meeting.status === "PAST" ||
+                          meeting.status === "CANCELLED";
+                        const statusTone = inactive
+                          ? "bg-stone-100 text-stone-500"
+                          : "bg-red-50 text-red-700";
+                        const statusDot = inactive
+                          ? "bg-stone-400"
+                          : "bg-red-600";
+                        const duration = formatDurationCompact(
+                          meeting.startAt,
+                          meeting.endAt,
+                        );
 
-                      return (
-                        <li key={meeting._id}>
-                          {meeting.canViewDetails ? (
-                            <Link
-                              href={`${basePath}/${meeting._id}`}
-                              className="group grid grid-cols-[5.5rem_1fr_auto] items-start gap-3.5 px-5 py-4 transition-colors hover:bg-stone-50/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--rams-red)]"
-                            >
-                              <div className="border-r border-stone-200/80 pr-3 tabular-nums">
-                                <p className="text-xs font-semibold leading-tight text-stone-900">
-                                  {formatTime(meeting.startAt)}
-                                </p>
-                                <p className="mt-0.5 text-[11px] font-medium leading-tight text-stone-500">
-                                  – {formatTime(meeting.endAt)}
-                                </p>
-                                {duration && (
-                                  <p className="mt-1.5 text-[10px] font-medium uppercase tracking-wider text-stone-500">
-                                    {duration}
-                                  </p>
-                                )}
-                              </div>
+                        const timeLabel = (
+                          <p className="whitespace-nowrap text-xs font-semibold leading-tight tabular-nums text-stone-900">
+                            {formatTime(meeting.startAt)}
+                            <span className="mx-1 font-normal text-stone-400">
+                              –
+                            </span>
+                            {formatTime(meeting.endAt)}
+                            {duration && (
+                              <span className="ml-1.5 text-[10px] font-medium uppercase tracking-wider text-stone-400">
+                                {duration}
+                              </span>
+                            )}
+                          </p>
+                        );
 
-                              <div className="min-w-0">
-                                {meeting.status && (
-                                  <span className="flex items-center gap-1.5">
-                                    <span
-                                      className={`h-1.5 w-1.5 rounded-full ${statusDot}`}
-                                      aria-hidden="true"
-                                    />
-                                    <span
-                                      className={`text-[10px] font-semibold uppercase tracking-[0.12em] ${statusText}`}
-                                    >
-                                      {meetingStatusLabel(meeting.status)}
-                                    </span>
-                                  </span>
-                                )}
+                        const statusBadge = meeting.status ? (
+                          <span
+                            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.12em] ${statusTone}`}
+                          >
+                            <span
+                              className={`h-1 w-1 rounded-full ${statusDot}`}
+                              aria-hidden="true"
+                            />
+                            <span>{meetingStatusLabel(meeting.status)}</span>
+                          </span>
+                        ) : null;
+
+                        return (
+                          <li key={meeting._id}>
+                            {meeting.canViewDetails ? (
+                              <Link
+                                href={`${basePath}/${meeting._id}`}
+                                className="group block rounded-lg border border-stone-200/60 bg-white px-3 py-2.5 transition hover:border-stone-300 hover:bg-stone-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--rams-red)]"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  {timeLabel}
+                                  {statusBadge}
+                                </div>
 
                                 <p
-                                  className={`mt-1 text-[15px] font-semibold leading-snug transition-colors ${
+                                  className={`mt-1.5 text-[15px] font-semibold leading-snug transition-colors ${
                                     meeting.involvesHighlightedUser
                                       ? "text-[var(--rams-red)]"
                                       : "text-stone-900 group-hover:text-red-700"
@@ -453,16 +699,19 @@ export default function MeetingsPage({
                                   {meeting.title}
                                 </p>
 
-                                <p className="mt-1.5 text-xs leading-relaxed text-stone-500">
-                                  Client:{" "}
-                                  <strong className="font-bold text-stone-900">
+                                <p className="mt-1.5 flex min-w-0 items-center gap-1.5 overflow-hidden text-xs leading-5 text-stone-500">
+                                  <span className="min-w-0 truncate font-medium text-stone-700">
                                     {meeting.clientName?.trim() ||
                                       "Client not specified"}
-                                  </strong>
-                                </p>
-
-                                <p className="mt-1 text-xs leading-relaxed text-stone-500">
+                                  </span>
                                   <span
+                                    className="shrink-0 text-stone-300"
+                                    aria-hidden="true"
+                                  >
+                                    ·
+                                  </span>
+                                  <span
+                                    className="shrink-0 whitespace-nowrap"
                                     aria-label={meetingModeAriaLabel(
                                       meeting.mode,
                                     )}
@@ -472,91 +721,63 @@ export default function MeetingsPage({
                                   {meeting.mode === "OFFLINE" &&
                                     meeting.location?.trim() && (
                                       <>
-                                        <span aria-hidden="true"> · </span>
-                                        <span>{meeting.location}</span>
+                                        <span
+                                          className="shrink-0 text-stone-300"
+                                          aria-hidden="true"
+                                        >
+                                          ·
+                                        </span>
+                                        <span className="min-w-0 truncate">
+                                          {meeting.location}
+                                        </span>
                                       </>
                                     )}
                                   {meeting.primaryPicName && (
                                     <>
-                                      <span aria-hidden="true"> · </span>
-                                      <span>
+                                      <span
+                                        className="shrink-0 text-stone-300"
+                                        aria-hidden="true"
+                                      >
+                                        ·
+                                      </span>
+                                      <span className="shrink-0 whitespace-nowrap">
                                         PIC {meeting.primaryPicName}
-                                        {meeting.additionalPicNames &&
-                                          meeting.additionalPicNames.length >
-                                            0 &&
-                                          ` +${meeting.additionalPicNames.length}`}
                                       </span>
                                     </>
                                   )}
                                 </p>
 
-                                <div className="mt-1.5">
-                                  <MeetingHighlightBadge
-                                    involvesHighlightedUser={
-                                      meeting.involvesHighlightedUser
-                                    }
-                                  />
-                                </div>
-                              </div>
-
-                              <svg
-                                viewBox="0 0 20 20"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.7"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                className="mt-4 h-4 w-4 shrink-0 text-stone-300 transition-transform group-hover:translate-x-0.5 group-hover:text-stone-600"
-                                aria-hidden="true"
-                              >
-                                <path d="m8 5 5 5-5 5" />
-                              </svg>
-                            </Link>
-                          ) : (
-                            <div className="grid grid-cols-[5.5rem_1fr] items-start gap-3.5 px-5 py-4">
-                              <div className="border-r border-stone-200/80 pr-3 tabular-nums">
-                                <p className="text-xs font-semibold leading-tight text-stone-900">
-                                  {formatTime(meeting.startAt)}
-                                </p>
-                                <p className="mt-0.5 text-[11px] font-medium leading-tight text-stone-500">
-                                  – {formatTime(meeting.endAt)}
-                                </p>
-                                {duration && (
-                                  <p className="mt-1.5 text-[10px] font-medium uppercase tracking-wider text-stone-500">
-                                    {duration}
-                                  </p>
-                                )}
-                              </div>
-
-                              <div className="min-w-0">
-                                {meeting.status && (
-                                  <span className="flex items-center gap-1.5">
-                                    <span
-                                      className={`h-1.5 w-1.5 rounded-full ${statusDot}`}
-                                      aria-hidden="true"
+                                {meeting.involvesHighlightedUser && (
+                                  <div className="mt-2">
+                                    <MeetingHighlightBadge
+                                      involvesHighlightedUser={
+                                        meeting.involvesHighlightedUser
+                                      }
                                     />
-                                    <span
-                                      className={`text-[10px] font-semibold uppercase tracking-[0.12em] ${statusText}`}
-                                    >
-                                      {meetingStatusLabel(meeting.status)}
-                                    </span>
-                                  </span>
+                                  </div>
                                 )}
-                                <p className="mt-1 text-[15px] font-semibold leading-snug text-stone-900">
+                              </Link>
+                            ) : (
+                              <div className="rounded-lg border border-stone-200/60 bg-white px-3 py-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  {timeLabel}
+                                  {statusBadge}
+                                </div>
+                                <p className="mt-1.5 text-sm font-semibold leading-snug text-stone-900">
                                   {meeting.title}
                                 </p>
-                                <p className="mt-1.5 text-xs leading-relaxed text-stone-500">
+                                <p className="mt-1 text-xs leading-5 text-stone-500">
                                   Details are not shared for this meeting.
                                 </p>
                               </div>
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              )}
             </aside>
           </div>
         )}

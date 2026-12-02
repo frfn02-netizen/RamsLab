@@ -2,6 +2,11 @@ export type ApiErrorDetails = {
   code?: string;
   details?: unknown;
   fieldErrors?: Record<string, string[]>;
+  /**
+   * Marks a 401 from an auth flow (login, registration, password recovery, or
+   * the initial session check) that must not be shown as an expired session.
+   */
+  authFlow?: boolean;
 };
 
 export class ApiError extends Error {
@@ -22,9 +27,16 @@ export class ApiError extends Error {
 export function getUserFacingError(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 0)
-      return "The RAMS API is unavailable. Check your connection and try again.";
-    if (error.status === 401)
+      return " RAMS API is unavailable. Check your connection and try again.";
+    if (error.status === 401) {
+  
+      if (error.details?.authFlow) {
+        return (
+          error.message || "Sign in failed. Check your email and password."
+        );
+      }
       return "Your session has expired. Please sign in again.";
+    }
     if (error.status === 403) {
       if (error.message === "Cross-origin request denied") {
         return "The API rejected this frontend origin. Add the current frontend URL to FRONTEND_URL on Railway.";
@@ -40,7 +52,10 @@ export function getUserFacingError(error: unknown): string {
     if (error.status === 409)
       return error.message || "This conflicts with an existing record.";
     if (error.status === 429)
-      return "Too many requests. Please wait a moment and try again.";
+      return (
+        error.message ||
+        "Too many requests. Please wait a moment and try again."
+      );
     if (error.status >= 500)
       return "The RAMS API encountered a problem. Please try again.";
     if (error.status === 400 || error.status === 422) {

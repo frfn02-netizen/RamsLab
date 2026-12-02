@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { apiRequest, onUnauthorized, setCsrfToken } from "@/lib/api/client";
+import {
+  apiRequest,
+  apiRequestWithMeta,
+  onUnauthorized,
+  setCsrfToken,
+} from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 
 describe("API client", () => {
@@ -123,6 +128,36 @@ describe("API client", () => {
       message: "Session expired",
     });
     expect(unauthorized).toHaveBeenCalledOnce();
+    removeHandler();
+  });
+
+  it("does not expire the session for a 401 from the login endpoint", async () => {
+    const unauthorized = vi.fn();
+    const removeHandler = onUnauthorized(unauthorized);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            success: false,
+            message: "Invalid email or password",
+          }),
+          { status: 401 },
+        ),
+      ),
+    );
+
+    await expect(
+      apiRequestWithMeta("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email: "user@example.test", password: "wrong" }),
+      }),
+    ).rejects.toMatchObject({
+      status: 401,
+      message: "Invalid email or password",
+      details: { authFlow: true },
+    });
+    expect(unauthorized).not.toHaveBeenCalled();
     removeHandler();
   });
 

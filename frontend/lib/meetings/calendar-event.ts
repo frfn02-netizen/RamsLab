@@ -5,13 +5,6 @@ export function meetingToCalendarEvent(meeting: Meeting): MeetingCalendarEvent {
   const primaryPic =
     meeting.primaryPic ??
     meeting.pics?.find((pic) => pic.id === meeting.primaryPicId);
-  const additionalPicNames = (
-    meeting.additionalPics ??
-    meeting.pics?.filter((pic) => pic.id !== meeting.primaryPicId) ??
-    []
-  )
-    .map((pic) => pic.displayName?.trim() || pic.email.split("@", 1)[0])
-    .filter(Boolean);
 
   return {
     _id: meeting._id,
@@ -33,7 +26,6 @@ export function meetingToCalendarEvent(meeting: Meeting): MeetingCalendarEvent {
     ...(primaryPic?.displayName
       ? { primaryPicName: primaryPic.displayName }
       : {}),
-    ...(additionalPicNames.length > 0 ? { additionalPicNames } : {}),
     involvesHighlightedUser: meeting.involvesHighlightedUser,
   };
 }

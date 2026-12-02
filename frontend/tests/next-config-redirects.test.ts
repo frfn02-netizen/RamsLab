@@ -13,9 +13,25 @@ describe("meetings routing redirects", () => {
     expect(sources).not.toContain("/en/meetings/:path*");
     expect(sources).not.toContain("/id/meetings");
     expect(sources).not.toContain("/id/meetings/:path*");
-    expect(sources.some((source) => /meetings(?:\/|$)/.test(source))).toBe(
-      false,
-    );
+  });
+
+  it("redirects removed workspace pages to the Overview", async () => {
+    const redirects = (await nextConfig.redirects?.()) ?? [];
+
+    for (const path of ["calendar", "mine", "my"]) {
+      expect(redirects).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            source: `/meetings/${path}`,
+            destination: "/meetings",
+          }),
+          expect.objectContaining({
+            source: `/:locale/meetings/${path}`,
+            destination: "/:locale/meetings",
+          }),
+        ]),
+      );
+    }
   });
 
   it("still sends the legacy /schedule alias to the Meetings workspace", async () => {

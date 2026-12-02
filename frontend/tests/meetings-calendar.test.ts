@@ -3,7 +3,6 @@ import {
   buildMonthGrid,
   combineDateTime,
   dayKey,
-  formatBytes,
   formatDurationCompact,
   groupByDay,
   isSameDay,
@@ -12,23 +11,23 @@ import {
 } from "@/lib/meetings/calendar";
 
 describe("meeting calendar helpers", () => {
-  it("builds a six week grid that starts on Monday", () => {
+  it("builds only the weeks that belong to the month", () => {
     const days = buildMonthGrid(2026, 0);
 
-    expect(days).toHaveLength(42);
+    expect(days).toHaveLength(35);
     expect(days[0].key).toBe("2025-12-29");
     expect(days[0].date.getDay()).toBe(1);
     expect(days[3].key).toBe("2026-01-01");
     expect(days[3].inMonth).toBe(true);
+    expect(days[34].key).toBe("2026-02-01");
     expect(days[34].inMonth).toBe(false);
-    expect(days[41].key).toBe("2026-02-08");
   });
 
   it("covers the full grid in the visible range", () => {
     const { from, to } = monthVisibleRange(2026, 0);
 
     expect(dayKey(from)).toBe("2025-12-29");
-    expect(dayKey(to)).toBe("2026-02-09");
+    expect(dayKey(to)).toBe("2026-02-02");
     expect(to.getTime()).toBeGreaterThan(from.getTime());
   });
 
@@ -65,12 +64,6 @@ describe("meeting calendar helpers", () => {
       "later",
     ]);
     expect(grouped.get("2026-01-16")?.map((item) => item.id)).toEqual(["next"]);
-  });
-
-  it("formats attachment sizes", () => {
-    expect(formatBytes(512)).toBe("512 B");
-    expect(formatBytes(2048)).toBe("2.0 KB");
-    expect(formatBytes(5 * 1024 * 1024)).toBe("5.0 MB");
   });
 
   it("formats compact meeting durations", () => {

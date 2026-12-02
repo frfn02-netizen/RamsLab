@@ -3,16 +3,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
-  type ChangeEvent,
   type FormEvent,
 } from "react";
 import { useAuth } from "@/components/providers/auth-providers";
 import { useToast } from "@/components/providers/toast-providers";
-import { Initials } from "@/components/meetings-workspace/day-chip";
-import { Badge, Button, ErrorState, Field, inputClass } from "@/components/ui";
+import { Button, ErrorState, Field, inputClass } from "@/components/ui";
 import CustomSelect from "@/components/ui/custom-select";
 import { FormSkeleton } from "@/components/skeletons";
 import { getUserFacingError } from "@/lib/api/errors";
@@ -21,19 +21,16 @@ import {
   createMeeting,
   getMeeting,
   getUserDirectory,
-  removeMeetingAttachment,
   updateMeeting,
-  uploadMeetingAttachment,
 } from "@/lib/api/meetings";
 import {
   combineDateTime,
-  formatBytes,
+  formatDurationCompact,
   formatTimeRange,
   toDateInput,
   toTimeInput,
 } from "@/lib/meetings/calendar";
 import { safeHttpUrl } from "@/lib/safe-url";
-import { canManageOwnMeetings } from "@/lib/authz";
 import { meetingCopy } from "@/lib/meeting-copy";
 import type {
   Meeting,
@@ -45,38 +42,7 @@ import type {
   UserDirectoryEntry,
 } from "@/types/meetings";
 
-const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
-const MAX_ATTACHMENTS = 10;
-const ALLOWED_ATTACHMENT_TYPES = new Set([
-  "application/pdf",
-  "application/vnd.ms-powerpoint",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-]);
-const ALLOWED_ATTACHMENT_EXTENSION = /\.(pdf|ppt|pptx|doc|docx)$/i;
-const REMINDER_EMAIL_PATTERN = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
-
-function parseReminderEmails(value: string) {
-  const unique = [
-    ...new Set(
-      value
-        .split(/[\s,;]+/)
-        .map((entry) => entry.trim().toLowerCase())
-        .filter(Boolean),
-    ),
-  ];
-  return {
-    emails: unique.filter((email) => REMINDER_EMAIL_PATTERN.test(email)),
-    invalid: unique.filter((email) => !REMINDER_EMAIL_PATTERN.test(email)),
-  };
-}
-
-type PendingFile = { key: string; file: File };
-
-function createPendingFile(file: File): PendingFile {
-  return { key: crypto.randomUUID(), file };
-}
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 type FormState = {
   title: string;
@@ -89,9 +55,7 @@ type FormState = {
   endTime: string;
   meetingLink: string;
   primaryPicId: string;
-  additionalPicIds: string[];
   participantIds: string[];
-  additionalReminderEmails: string;
 };
 
 function initialForm(date?: string): FormState {
@@ -108,9 +72,7 @@ function initialForm(date?: string): FormState {
     endTime: "",
     meetingLink: "",
     primaryPicId: "",
-    additionalPicIds: [],
     participantIds: [],
-    additionalReminderEmails: "",
   };
 }
 
@@ -126,19 +88,8 @@ function meetingFormState(meeting: Meeting): FormState {
     endTime: toTimeInput(new Date(meeting.endAt)),
     meetingLink: meeting.meetingLink ?? "",
     primaryPicId: meeting.primaryPicId ?? "",
-    additionalPicIds: (meeting.picIds ?? []).filter(
-      (userId) => userId !== meeting.primaryPicId,
-    ),
     participantIds: meeting.participantIds,
-    additionalReminderEmails: (meeting.additionalReminderEmails ?? []).join(
-      "\n",
-    ),
   };
-}
-
-function roleTone(role: UserDirectoryEntry["role"]) {
-  if (role === "ADMIN") return "red" as const;
-  return "neutral" as const;
 }
 
 function directoryDisplayName(entry: UserDirectoryEntry) {
@@ -147,26 +98,810 @@ function directoryDisplayName(entry: UserDirectoryEntry) {
   );
 }
 
-const PANEL = "rounded-lg border border-[#E7E2D8] bg-white";
-
-function FileIcon() {
+function SelectChevron({ open }: { open: boolean }) {
   return (
-    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F4F1EA] text-[#6B6A64]">
-      <svg
-        viewBox="0 0 20 20"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="h-4 w-4"
-        aria-hidden="true"
-      >
-        <path d="M5 2.5h6l4 4v11a1 1 0 01-1 1H5a1 1 0 01-1-1v-14a1 1 0 011-1zM11 2.5v4h4M7 11h6M7 14h4" />
-      </svg>
-    </span>
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--rams-gray)] transition-transform duration-200 ease-out ${
+        open ? "rotate-180" : ""
+      }`}
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
   );
 }
+
+function ParticipantMultiSelect({
+  id,
+  options,
+  value,
+  onChange,
+  placeholder = "Select internal participants",
+}: {
+  id: string;
+  options: UserDirectoryEntry[];
+  value: string[];
+  onChange: (ids: string[]) => void;
+  placeholder?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const panelId = `${id}-panel`;
+  const panelVisible = open || closing;
+
+  const openPanel = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setClosing(false);
+    setOpen(true);
+  }, []);
+
+  const closePanel = useCallback(() => {
+    setOpen(false);
+    setClosing(true);
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+    }
+    closeTimerRef.current = window.setTimeout(() => {
+      setClosing(false);
+      closeTimerRef.current = null;
+    }, 150);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    function handlePointerDown(event: MouseEvent | TouchEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        closePanel();
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        closePanel();
+        triggerRef.current?.focus();
+      }
+    }
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("touchstart", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("touchstart", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open, closePanel]);
+
+  function toggle(userId: string) {
+    onChange(
+      value.includes(userId)
+        ? value.filter((entry) => entry !== userId)
+        : [...value, userId],
+    );
+  }
+
+  const summary =
+    value.length === 0 ? placeholder : `${value.length} selected`;
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        id={id}
+        ref={triggerRef}
+        aria-labelledby={`${id}-label`}
+        aria-expanded={open}
+        aria-controls={panelVisible ? panelId : undefined}
+        onClick={() => (open ? closePanel() : openPanel())}
+        className={`flex min-h-[42px] w-full items-center justify-between gap-2 rounded-lg border bg-white px-3 py-2.5 pr-9 text-left text-sm outline-none transition-[border-color,box-shadow,background-color] duration-150 ease-out focus-visible:border-[var(--rams-red)] focus-visible:ring-2 focus-visible:ring-red-100 ${
+          open
+            ? "border-[var(--rams-red)] text-[var(--rams-charcoal)] ring-2 ring-red-100"
+            : "border-black/15 text-[var(--rams-charcoal)] hover:border-black/30"
+        }`}
+      >
+        <span
+          className={`block min-w-0 flex-1 truncate ${
+            value.length === 0 ? "text-[var(--rams-gray)]" : ""
+          }`}
+        >
+          {summary}
+        </span>
+      </button>
+      <SelectChevron open={open} />
+      {panelVisible && (
+        <div
+          id={panelId}
+          role="group"
+          aria-label="Internal participants"
+          data-state={open ? "open" : "closing"}
+          className="rams-select-panel absolute left-0 right-0 z-30 mt-1 origin-top overflow-hidden rounded-lg border border-black/10 bg-white shadow-[0_12px_32px_rgba(15,23,42,0.14),0_2px_8px_rgba(15,23,42,0.06)]"
+        >
+          {options.length === 0 ? (
+            <p className="px-3 py-6 text-center text-sm text-[var(--rams-gray)]">
+              No registered accounts available.
+            </p>
+          ) : (
+            <ul className="max-h-64 overflow-y-auto overscroll-contain p-1 [scrollbar-color:#C9C2B4_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#D9D3C7] [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:w-2 [&:hover::-webkit-scrollbar-thumb]:bg-[#BFB7A7]">
+              {options.map((entry) => {
+                const checked = value.includes(entry.id);
+                return (
+                  <li key={entry.id}>
+                    <label
+                      className={`flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 transition-colors duration-150 ${
+                        checked
+                          ? "bg-red-50/60 hover:bg-red-50"
+                          : "hover:bg-[#FBFAF7]"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        aria-label={`Participant: ${entry.email}`}
+                        checked={checked}
+                        onChange={() => toggle(entry.id)}
+                        className="peer sr-only"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] border transition-all duration-150 ease-out peer-focus-visible:ring-2 peer-focus-visible:ring-red-200 peer-focus-visible:ring-offset-1 ${
+                          checked
+                            ? "scale-105 border-[var(--rams-red)] bg-[var(--rams-red)] shadow-[0_1px_2px_rgba(196,30,42,0.3)]"
+                            : "scale-100 border-black/25 bg-white"
+                        }`}
+                      >
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 16 16"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className={`h-3 w-3 text-white transition-all duration-150 ${
+                            checked ? "scale-100 opacity-100" : "scale-50 opacity-0"
+                          }`}
+                        >
+                          <path d="m3.5 8.5 3 3 6-6" />
+                        </svg>
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-[var(--rams-charcoal)]">
+                          {directoryDisplayName(entry)}
+                        </span>
+                        <span className="block truncate text-xs text-[#6B6A64]">
+                          {entry.email}
+                        </span>
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const TIME_ITEM_HEIGHT = 40;
+const TIME_WHEEL_HEIGHT = 200;
+const TIME_WHEEL_PAD = (TIME_WHEEL_HEIGHT - TIME_ITEM_HEIGHT) / 2;
+const TIME_HOURS = Array.from({ length: 24 }, (_, index) =>
+  String(index).padStart(2, "0"),
+);
+const TIME_MINUTES = Array.from({ length: 60 }, (_, index) =>
+  String(index).padStart(2, "0"),
+);
+
+function splitTimeValue(value: string, fallback: string) {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
+  if (match) return { hour: match[1], minute: match[2] };
+  return { hour: fallback.slice(0, 2), minute: fallback.slice(3, 5) };
+}
+
+function ClockIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-4 w-4 shrink-0 text-[#8A867D]"
+    >
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </svg>
+  );
+}
+
+function TimeWheel({
+  label,
+  values,
+  value,
+  onChange,
+}: {
+  label: string;
+  values: string[];
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const listRef = useRef<HTMLUListElement>(null);
+  const initialIndexRef = useRef(Math.max(0, values.indexOf(value)));
+  const selectedIndex = Math.max(0, values.indexOf(value));
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (list) list.scrollTop = initialIndexRef.current * TIME_ITEM_HEIGHT;
+  }, []);
+
+  function select(next: string, smooth = false) {
+    onChange(next);
+    const list = listRef.current;
+    if (!list) return;
+    const top = Math.max(0, values.indexOf(next)) * TIME_ITEM_HEIGHT;
+    if (smooth && typeof list.scrollTo === "function") {
+      list.scrollTo({ top, behavior: "smooth" });
+    } else {
+      list.scrollTop = top;
+    }
+  }
+
+  function handleScroll() {
+    const list = listRef.current;
+    if (!list) return;
+    const index = Math.min(
+      values.length - 1,
+      Math.max(0, Math.round(list.scrollTop / TIME_ITEM_HEIGHT)),
+    );
+    if (values[index] !== value) onChange(values[index]);
+  }
+
+  function step(delta: number) {
+    const nextIndex = Math.min(
+      values.length - 1,
+      Math.max(0, selectedIndex + delta),
+    );
+    select(values[nextIndex], true);
+  }
+
+  return (
+    <div className="relative h-[200px] w-16 select-none">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-1 top-1/2 h-10 -translate-y-1/2 rounded-md bg-red-50/60 ring-1 ring-inset ring-[#EAE4DA]"
+      />
+      <ul
+        ref={listRef}
+        role="listbox"
+        aria-label={label}
+        tabIndex={0}
+        onScroll={handleScroll}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowUp") {
+            event.preventDefault();
+            step(-1);
+          }
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            step(1);
+          }
+        }}
+        className="relative z-10 h-full snap-y snap-mandatory overflow-y-auto overscroll-contain text-center outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        <li role="presentation" aria-hidden="true" style={{ height: TIME_WHEEL_PAD }} />
+        {values.map((item, index) => {
+          const distance = Math.abs(index - selectedIndex);
+          return (
+            <li
+              key={item}
+              role="option"
+              aria-selected={item === value}
+              onClick={() => select(item, true)}
+              className={`flex h-10 snap-center cursor-pointer items-center justify-center tabular-nums transition-all duration-150 ${
+                distance === 0
+                  ? "text-lg font-semibold text-[var(--rams-charcoal)]"
+                  : distance === 1
+                    ? "text-sm text-[#6B6A64]"
+                    : "text-sm text-[#B8B1A8]"
+              }`}
+            >
+              {item}
+            </li>
+          );
+        })}
+        <li role="presentation" aria-hidden="true" style={{ height: TIME_WHEEL_PAD }} />
+      </ul>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 z-20 h-12 bg-gradient-to-b from-white via-white/70 to-transparent"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-12 bg-gradient-to-t from-white via-white/70 to-transparent"
+      />
+    </div>
+  );
+}
+
+function WheelTimePicker({
+  id,
+  label,
+  value,
+  onChange,
+  fallback,
+  placeholder = "Select time",
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (next: string) => void;
+  fallback: string;
+  placeholder?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const initial = splitTimeValue(value, fallback);
+  const [draftHour, setDraftHour] = useState(initial.hour);
+  const [draftMinute, setDraftMinute] = useState(initial.minute);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const panelId = `${id}-picker`;
+  const panelVisible = open || closing;
+
+  const openPicker = useCallback(() => {
+    const next = splitTimeValue(value, fallback);
+    setDraftHour(next.hour);
+    setDraftMinute(next.minute);
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setClosing(false);
+    setOpen(true);
+  }, [fallback, value]);
+
+  const closePicker = useCallback((restoreFocus = false) => {
+    setOpen(false);
+    setClosing(true);
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+    }
+    closeTimerRef.current = window.setTimeout(() => {
+      setClosing(false);
+      closeTimerRef.current = null;
+    }, 150);
+    if (restoreFocus) triggerRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    function handlePointerDown(event: MouseEvent | TouchEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        closePicker();
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") closePicker(true);
+    }
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("touchstart", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("touchstart", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open, closePicker]);
+
+  function commit() {
+    onChange(`${draftHour}:${draftMinute}`);
+    closePicker(true);
+  }
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        id={id}
+        ref={triggerRef}
+        aria-expanded={open}
+        aria-controls={panelVisible ? panelId : undefined}
+        aria-haspopup="dialog"
+        onClick={() => (open ? closePicker(true) : openPicker())}
+        className={`flex min-h-[42px] w-full items-center justify-between gap-2 rounded-md border bg-white px-3 py-2.5 text-left text-sm outline-none transition-[border-color,box-shadow,background-color] duration-150 ease-out focus-visible:border-[var(--rams-red)] focus-visible:ring-2 focus-visible:ring-red-100 ${
+          open
+            ? "border-[var(--rams-red)] ring-2 ring-red-100"
+            : "border-black/15 hover:border-black/30"
+        }`}
+      >
+        <span
+          className={
+            value
+              ? "font-medium tabular-nums text-[var(--rams-charcoal)]"
+              : "text-[var(--rams-gray)]"
+          }
+        >
+          {value || placeholder}
+        </span>
+        <ClockIcon />
+      </button>
+
+      {panelVisible && (
+        <div
+          id={panelId}
+          role="dialog"
+          aria-label={`${label} picker`}
+          data-state={open ? "open" : "closing"}
+          className="rams-select-panel absolute left-0 top-full z-40 mt-1 w-60 origin-top overflow-hidden rounded-lg border border-black/10 bg-white shadow-[0_12px_32px_rgba(15,23,42,0.14),0_2px_8px_rgba(15,23,42,0.06)]"
+        >
+          <div className="flex items-center justify-center gap-1.5 px-3 pb-1 pt-3">
+            <TimeWheel
+              label="Hour"
+              values={TIME_HOURS}
+              value={draftHour}
+              onChange={setDraftHour}
+            />
+            <span
+              aria-hidden="true"
+              className="pb-1 text-base font-semibold text-[#8A867D]"
+            >
+              :
+            </span>
+            <TimeWheel
+              label="Minute"
+              values={TIME_MINUTES}
+              value={draftMinute}
+              onChange={setDraftMinute}
+            />
+          </div>
+          <div className="flex items-center justify-end gap-2 border-t border-[#F0ECE4] px-3 py-2">
+            <button
+              type="button"
+              onClick={() => closePicker(true)}
+              className="rounded-md px-3 py-1.5 text-xs font-semibold text-[#6B6A64] transition hover:bg-[#F4F1EA] hover:text-[var(--rams-charcoal)]"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={commit}
+              className="rounded-md bg-[var(--rams-red)] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#A81622]"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const WEEKDAY_LABELS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+
+function parseDateValue(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return null;
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+}
+
+function calendarDays(year: number, month: number) {
+  const first = new Date(year, month, 1);
+  const start = new Date(year, month, 1 - first.getDay());
+  return Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(
+      start.getFullYear(),
+      start.getMonth(),
+      start.getDate() + index,
+    );
+    return {
+      key: toDateInput(date),
+      day: date.getDate(),
+      date,
+      inMonth: date.getMonth() === month,
+    };
+  });
+}
+
+function CalendarIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-4 w-4 shrink-0 text-[#8A867D]"
+    >
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+      <path d="M3.5 9.5h17M8 3.5V7M16 3.5V7" />
+    </svg>
+  );
+}
+
+function CustomDatePicker({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const todayKey = toDateInput(new Date());
+  const selectedDate = parseDateValue(value);
+  const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [viewDate, setViewDate] = useState(() => {
+    const base = selectedDate ?? new Date();
+    return new Date(base.getFullYear(), base.getMonth(), 1);
+  });
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const panelId = `${id}-calendar`;
+  const panelVisible = open || closing;
+  const monthLabel = viewDate.toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+  });
+  const days = calendarDays(viewDate.getFullYear(), viewDate.getMonth());
+  const formattedDate = selectedDate?.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+  const displayValue =
+    !value || !formattedDate
+      ? "Select date"
+      : value === todayKey
+        ? `Today, ${formattedDate}`
+        : formattedDate;
+
+  const openPicker = useCallback(() => {
+    const base = parseDateValue(value) ?? new Date();
+    setViewDate(new Date(base.getFullYear(), base.getMonth(), 1));
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setClosing(false);
+    setOpen(true);
+  }, [value]);
+
+  const closePicker = useCallback((restoreFocus = false) => {
+    setOpen(false);
+    setClosing(true);
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+    }
+    closeTimerRef.current = window.setTimeout(() => {
+      setClosing(false);
+      closeTimerRef.current = null;
+    }, 150);
+    if (restoreFocus) triggerRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    function handlePointerDown(event: MouseEvent | TouchEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        closePicker();
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") closePicker(true);
+    }
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("touchstart", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("touchstart", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open, closePicker]);
+
+  function shiftMonth(delta: number) {
+    setViewDate(
+      (current) =>
+        new Date(current.getFullYear(), current.getMonth() + delta, 1),
+    );
+  }
+
+  function selectDay(next: string) {
+    onChange(next);
+    closePicker(true);
+  }
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        id={id}
+        ref={triggerRef}
+        aria-labelledby={`${id}-label`}
+        aria-expanded={open}
+        aria-controls={panelVisible ? panelId : undefined}
+        aria-haspopup="dialog"
+        onClick={() => (open ? closePicker(true) : openPicker())}
+        className={`flex min-h-[42px] w-full items-center justify-between gap-2 rounded-md border bg-white px-3 py-2.5 text-left text-sm outline-none transition-[border-color,box-shadow,background-color] duration-150 ease-out focus-visible:border-[var(--rams-red)] focus-visible:ring-2 focus-visible:ring-red-100 ${
+          open
+            ? "border-[var(--rams-red)] ring-2 ring-red-100"
+            : "border-black/15 hover:border-black/30"
+        }`}
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <CalendarIcon />
+          <span
+            className={
+              value
+                ? "truncate font-medium text-[var(--rams-charcoal)]"
+                : "truncate text-[var(--rams-gray)]"
+            }
+          >
+            {displayValue}
+          </span>
+        </span>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={`h-4 w-4 shrink-0 text-[var(--rams-gray)] transition-transform duration-200 ease-out ${
+            open ? "rotate-180" : ""
+          }`}
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+
+      {panelVisible && (
+        <div
+          id={panelId}
+          role="dialog"
+          aria-label={`${label} calendar`}
+          data-state={open ? "open" : "closing"}
+          className="rams-select-panel absolute left-0 top-full z-40 mt-1 w-72 max-w-[calc(100vw-2rem)] origin-top rounded-lg border border-black/10 bg-white p-3 shadow-[0_12px_32px_rgba(15,23,42,0.14),0_2px_8px_rgba(15,23,42,0.06)]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => shiftMonth(-1)}
+              aria-label="Previous month"
+              className="flex h-8 w-8 items-center justify-center rounded-md text-[#6B6A64] transition hover:bg-[#F4F1EA] hover:text-[var(--rams-charcoal)]"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-4 w-4"
+              >
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+            </button>
+            <p
+              aria-live="polite"
+              className="text-sm font-semibold text-[var(--rams-charcoal)]"
+            >
+              {monthLabel}
+            </p>
+            <button
+              type="button"
+              onClick={() => shiftMonth(1)}
+              aria-label="Next month"
+              className="flex h-8 w-8 items-center justify-center rounded-md text-[#6B6A64] transition hover:bg-[#F4F1EA] hover:text-[var(--rams-charcoal)]"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-4 w-4"
+              >
+                <path d="m9 6 6 6-6 6" />
+              </svg>
+            </button>
+          </div>
+
+          <div className="mt-3 grid grid-cols-7 justify-items-center text-[11px] font-semibold uppercase tracking-wide text-[#8A867D]">
+            {WEEKDAY_LABELS.map((weekday) => (
+              <span key={weekday} aria-hidden="true">
+                {weekday}
+              </span>
+            ))}
+          </div>
+
+          <div className="mt-1 grid grid-cols-7 justify-items-center gap-y-1">
+            {days.map((day) => {
+              const isSelected = day.key === value;
+              const isToday = day.key === todayKey;
+              return (
+                <button
+                  key={day.key}
+                  type="button"
+                  aria-label={day.date.toLocaleDateString("en-US", {
+                    weekday: "long",
+                    month: "long",
+                    day: "numeric",
+                    year: "numeric",
+                  })}
+                  aria-pressed={isSelected}
+                  aria-current={isToday ? "date" : undefined}
+                  onClick={() => selectDay(day.key)}
+                  className={`flex h-9 w-9 items-center justify-center rounded-full text-sm tabular-nums transition-colors duration-150 ${
+                    isSelected
+                      ? "bg-[var(--rams-red)] font-semibold text-white"
+                      : isToday
+                        ? "font-semibold text-[var(--rams-red)] ring-1 ring-inset ring-[var(--rams-red)] hover:bg-red-50"
+                        : day.inMonth
+                          ? "text-[var(--rams-charcoal)] hover:bg-[#F4F1EA]"
+                          : "text-[#B8B1A8] hover:bg-[#F7F5F0]"
+                  }`}
+                >
+                  {day.day}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const PANEL = "rounded-lg border border-[#E7E2D8] bg-white";
 
 export default function MeetingForm({
   id,
@@ -188,14 +923,8 @@ export default function MeetingForm({
   );
   const [meeting, setMeeting] = useState<Meeting | null>(null);
   const [users, setUsers] = useState<UserDirectoryEntry[]>([]);
-  const [userQuery, setUserQuery] = useState("");
-  const [files, setFiles] = useState<PendingFile[]>([]);
-  const [fileError, setFileError] = useState<string | null>(null);
   const [conflicts, setConflicts] = useState<MeetingConflict[]>([]);
   const [checkingConflicts, setCheckingConflicts] = useState(false);
-  const [removingAttachmentId, setRemovingAttachmentId] = useState<
-    string | null
-  >(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -239,8 +968,18 @@ export default function MeetingForm({
   const end = combineDateTime(form.date, form.endTime);
   const startIso = start?.toISOString() ?? "";
   const endIso = end?.toISOString() ?? "";
+  const timesComplete =
+    TIME_PATTERN.test(form.startTime) && TIME_PATTERN.test(form.endTime);
+  const timeRangeError =
+    timesComplete && start && end && end.getTime() <= start.getTime()
+      ? "End time must be after start time."
+      : null;
+  const timeRangeDuration =
+    timesComplete && start && end && end.getTime() > start.getTime()
+      ? formatDurationCompact(start, end)
+      : "";
   const participantKey = form.participantIds.join(",");
-  const picKey = [form.primaryPicId, ...form.additionalPicIds].join(",");
+  const picKey = form.primaryPicId;
 
   useEffect(() => {
     let cancelled = false;
@@ -287,135 +1026,11 @@ export default function MeetingForm({
     setForm((current) => ({ ...current, [key]: value }));
   }
 
-  function toggleParticipant(userId: string) {
-    setForm((current) => ({
-      ...current,
-      participantIds: current.participantIds.includes(userId)
-        ? current.participantIds.filter((value) => value !== userId)
-        : [...current.participantIds, userId],
-    }));
-  }
-
-  function toggleFilteredParticipants() {
-    const shownIds = new Set(filteredParticipantIds);
-    setForm((current) => {
-      const allSelected = filteredParticipantIds.every((id) =>
-        current.participantIds.includes(id),
-      );
-      return {
-        ...current,
-        participantIds: allSelected
-          ? current.participantIds.filter((id) => !shownIds.has(id))
-          : [
-              ...current.participantIds,
-              ...filteredParticipantIds.filter(
-                (id) => !current.participantIds.includes(id),
-              ),
-            ],
-      };
-    });
-  }
-
-  function toggleAdditionalPic(userId: string) {
-    setForm((current) => ({
-      ...current,
-      additionalPicIds: current.additionalPicIds.includes(userId)
-        ? current.additionalPicIds.filter((value) => value !== userId)
-        : [...current.additionalPicIds, userId],
-    }));
-  }
-
   const internalUsers = users.filter((entry) => entry.role !== "ALUMNI");
-  const picDirectory = internalUsers.filter((entry) =>
-    [directoryDisplayName(entry), entry.email, entry.role]
-      .join(" ")
-      .toLowerCase()
-      .includes(userQuery.trim().toLowerCase()),
-  );
+  const picDirectory = internalUsers;
   const participantDirectory = internalUsers.filter(
-    (entry) =>
-      entry.id !== user?.id &&
-      [directoryDisplayName(entry), entry.email, entry.role]
-        .join(" ")
-        .toLowerCase()
-        .includes(userQuery.trim().toLowerCase()),
-  );
-  const selectedInternalCount = form.participantIds.length;
-  const filteredParticipantIds = participantDirectory.map((entry) => entry.id);
-  const participantTotal = internalUsers.filter(
     (entry) => entry.id !== user?.id,
-  ).length;
-  const selectedFilteredCount = filteredParticipantIds.filter((id) =>
-    form.participantIds.includes(id),
-  ).length;
-  const allFilteredSelected =
-    filteredParticipantIds.length > 0 &&
-    selectedFilteredCount === filteredParticipantIds.length;
-  const someFilteredSelected =
-    selectedFilteredCount > 0 && !allFilteredSelected;
-  const selectAllRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (selectAllRef.current) {
-      selectAllRef.current.indeterminate = someFilteredSelected;
-    }
-  }, [someFilteredSelected]);
-
-  const existingAttachmentCount = meeting?.attachments.length ?? 0;
-  const canManageAttachments =
-    user?.role === "ADMIN" ||
-    (canManageOwnMeetings(user?.role) &&
-      (!meeting || meeting.isOrganizer !== false));
-
-  function chooseFiles(event: ChangeEvent<HTMLInputElement>) {
-    const selected = Array.from(event.target.files ?? []);
-    event.target.value = "";
-    setFileError(null);
-
-    const next = [...files];
-    for (const file of selected) {
-      if (
-        !ALLOWED_ATTACHMENT_TYPES.has(file.type) &&
-        !ALLOWED_ATTACHMENT_EXTENSION.test(file.name)
-      ) {
-        setFileError("Only PDF, PowerPoint, and Word documents are allowed.");
-        continue;
-      }
-      if (file.size > MAX_ATTACHMENT_BYTES) {
-        setFileError("Each file must be 20 MB or smaller.");
-        continue;
-      }
-      if (
-        next.some(
-          (existing) =>
-            existing.file.name === file.name &&
-            existing.file.size === file.size,
-        )
-      ) {
-        continue;
-      }
-      if (existingAttachmentCount + next.length >= MAX_ATTACHMENTS) {
-        setFileError("A meeting can have at most 10 attachments.");
-        break;
-      }
-      next.push(createPendingFile(file));
-    }
-    setFiles(next);
-  }
-
-  async function removeExistingAttachment(attachmentId: string) {
-    if (!id) return;
-    setRemovingAttachmentId(attachmentId);
-    try {
-      const updated = await removeMeetingAttachment(id, attachmentId);
-      setMeeting(updated);
-      success("Attachment removed.");
-    } catch (reason) {
-      notifyError(getUserFacingError(reason));
-    } finally {
-      setRemovingAttachmentId(null);
-    }
-  }
+  );
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -459,6 +1074,14 @@ export default function MeetingForm({
       return;
     }
 
+    if (
+      (form.startTime && !TIME_PATTERN.test(form.startTime)) ||
+      (form.endTime && !TIME_PATTERN.test(form.endTime))
+    ) {
+      notifyError("Enter times in 24-hour HH:mm format.");
+      return;
+    }
+
     const startAt = combineDateTime(form.date, form.startTime);
     const endAt = combineDateTime(form.date, form.endTime);
     if (!startAt || !endAt) {
@@ -470,29 +1093,15 @@ export default function MeetingForm({
       return;
     }
 
-    const picIds = form.primaryPicId
-      ? [form.primaryPicId, ...form.additionalPicIds]
-      : [];
-    const hasExistingPicAssignment = Boolean(
-      initialFormState?.primaryPicId ||
-      initialFormState?.additionalPicIds.length,
-    );
+    const picIds = form.primaryPicId ? [form.primaryPicId] : [];
+    const hasExistingPicAssignment = Boolean(initialFormState?.primaryPicId);
     const picAssignmentChanged =
-      !id ||
-      form.primaryPicId !== (initialFormState?.primaryPicId ?? "") ||
-      form.additionalPicIds.join(",") !==
-        (initialFormState?.additionalPicIds ?? []).join(",");
+      !id || form.primaryPicId !== (initialFormState?.primaryPicId ?? "");
     if (
       (!id || hasExistingPicAssignment || picAssignmentChanged) &&
       !form.primaryPicId
     ) {
       notifyError("Select a primary PIC.");
-      return;
-    }
-
-    const reminderEmails = parseReminderEmails(form.additionalReminderEmails);
-    if (reminderEmails.invalid.length > 0) {
-      notifyError(copy.additionalReminderEmailsInvalid);
       return;
     }
 
@@ -504,7 +1113,6 @@ export default function MeetingForm({
         startAt: startAt.toISOString(),
         endAt: endAt.toISOString(),
         participantIds: form.participantIds,
-        additionalReminderEmails: reminderEmails.emails,
       };
 
       let result: MeetingSaveResult;
@@ -540,22 +1148,7 @@ export default function MeetingForm({
       }
       const savedId = result.meeting._id;
 
-      let uploadFailed = false;
-      for (const { file } of files) {
-        try {
-          await uploadMeetingAttachment(savedId, file);
-        } catch {
-          uploadFailed = true;
-        }
-      }
-
-      if (uploadFailed) {
-        notifyError(
-          "Meeting saved, but one or more attachments could not be uploaded.",
-        );
-      } else {
-        success(id ? copy.updated : copy.created);
-      }
+      success(id ? copy.updated : copy.created);
       router.push(`${basePath}/${savedId}`);
     } catch (reason) {
       notifyError(getUserFacingError(reason));
@@ -605,8 +1198,7 @@ export default function MeetingForm({
             {id ? "Edit meeting" : "Schedule meeting"}
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-[#6B6A64]">
-            Set the agenda, invite registered accounts, and attach supporting
-            documents.
+            Set the agenda, invite registered accounts, and choose the time.
           </p>
         </div>
 
@@ -614,100 +1206,44 @@ export default function MeetingForm({
           <section className={`${PANEL} px-6 py-6`}>
             <div className="border-b border-[#F0ECE4] pb-4">
               <h2 className="text-sm font-semibold text-[var(--rams-charcoal)]">
-                People in charge
+                PIC & Internal participants
               </h2>
               <p className="mt-1 text-xs leading-5 text-[#6B6A64]">
-                Choose one primary PIC and, when needed, additional active
-                internal PICs. PIC assignments do not add participants or change
-                meeting ownership.
+                Choose one primary PIC and add the registered staff accounts who
+                should attend this meeting.
               </p>
             </div>
 
-            <div className="mt-5 grid gap-5 sm:grid-cols-2">
+            <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
               <Field label="Primary PIC" htmlFor="meeting-primary-pic">
                 <CustomSelect
                   id="meeting-primary-pic"
                   value={form.primaryPicId}
-                  onChange={(primaryPicId) => {
-                    setForm((current) => ({
-                      ...current,
-                      primaryPicId,
-                      additionalPicIds: current.additionalPicIds.filter(
-                        (userId) => userId !== primaryPicId,
-                      ),
-                    }));
-                  }}
+                  onChange={(primaryPicId) =>
+                    update("primaryPicId", primaryPicId)
+                  }
                   options={picDirectory.map((entry) => ({
                     value: entry.id,
                     label: `${directoryDisplayName(entry)} (${entry.role})`,
                   }))}
                   placeholder="Select primary PIC"
-                  ariaDescribedby="meeting-primary-pic-help"
                 />
-                <p
-                  id="meeting-primary-pic-help"
-                  className="mt-1.5 text-xs leading-5 text-[#6B6A64]"
-                >
-                  Required for new meetings. Legacy meetings remain unchanged
-                  until you assign a PIC.
-                </p>
               </Field>
 
-              <div>
-                <h3 className="text-sm font-semibold text-[var(--rams-charcoal)]">
-                  Additional PICs
-                </h3>
-                <p className="mt-1 text-xs leading-5 text-[#6B6A64]">
-                  Optional active internal accounts who share responsibility.
-                </p>
-                <div className="mt-3 max-h-48 overflow-y-auto rounded-lg border border-[#E7E2D8]">
-                  {picDirectory.filter(
-                    (entry) => entry.id !== form.primaryPicId,
-                  ).length === 0 ? (
-                    <p className="px-4 py-4 text-sm text-[#6B6A64]">
-                      No additional PICs match this search.
-                    </p>
-                  ) : (
-                    <ul className="divide-y divide-[#F0ECE4]">
-                      {picDirectory
-                        .filter((entry) => entry.id !== form.primaryPicId)
-                        .map((entry) => {
-                          const checked = form.additionalPicIds.includes(
-                            entry.id,
-                          );
-                          return (
-                            <li key={entry.id}>
-                              <label className="flex cursor-pointer items-center gap-3 px-4 py-3 transition hover:bg-[#FBFAF7]">
-                                <input
-                                  aria-label={`Additional PIC: ${entry.email}`}
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={() => toggleAdditionalPic(entry.id)}
-                                  className="h-4 w-4 accent-[var(--rams-red)]"
-                                />
-                                <Initials
-                                  value={directoryDisplayName(entry)}
-                                  className="h-8 w-8"
-                                />
-                                <span className="min-w-0 flex-1">
-                                  <span className="block truncate text-sm font-semibold text-[var(--rams-charcoal)]">
-                                    {directoryDisplayName(entry)}
-                                  </span>
-                                  <span className="mt-0.5 block truncate text-xs text-[#6B6A64]">
-                                    {entry.email}
-                                  </span>
-                                </span>
-                                <Badge tone={roleTone(entry.role)}>
-                                  {entry.role}
-                                </Badge>
-                              </label>
-                            </li>
-                          );
-                        })}
-                    </ul>
-                  )}
-                </div>
-              </div>
+              <Field
+                label="Internal participants"
+                htmlFor="meeting-participants"
+                className="min-w-0"
+              >
+                <ParticipantMultiSelect
+                  id="meeting-participants"
+                  options={participantDirectory}
+                  value={form.participantIds}
+                  onChange={(participantIds) =>
+                    update("participantIds", participantIds)
+                  }
+                />
+              </Field>
             </div>
           </section>
 
@@ -722,173 +1258,216 @@ export default function MeetingForm({
               </p>
             </div>
 
-            <div className="mt-5 grid gap-5 sm:grid-cols-2">
-              <Field
-                label="Title"
-                htmlFor="meeting-title"
-                className="sm:col-span-2"
-              >
-                <input
-                  id="meeting-title"
-                  required
-                  maxLength={200}
-                  className={inputClass}
-                  value={form.title}
-                  onChange={(event) => update("title", event.target.value)}
-                />
-              </Field>
-
-              <Field
-                label="Client or organization"
-                htmlFor="meeting-client-name"
-                className="sm:col-span-2"
-              >
-                <input
-                  id="meeting-client-name"
-                  required={clientNameRequired}
-                  maxLength={200}
-                  className={inputClass}
-                  value={form.clientName}
-                  onChange={(event) => update("clientName", event.target.value)}
-                  aria-describedby="meeting-client-name-help"
-                />
-                <p
-                  id="meeting-client-name-help"
-                  className="mt-1.5 text-xs leading-5 text-[#6B6A64]"
-                >
-                  External client, person, or organization. Internal RAMS
-                  attendees are selected separately below.
-                </p>
-              </Field>
-
-              <Field label="Date" htmlFor="meeting-date">
-                <input
-                  id="meeting-date"
-                  type="date"
-                  required
-                  className={inputClass}
-                  value={form.date}
-                  onChange={(event) => update("date", event.target.value)}
-                />
-              </Field>
-
-              <Field label="Mode" htmlFor="meeting-mode">
-                <CustomSelect
-                  id="meeting-mode"
-                  value={form.mode}
-                  ariaDescribedby="meeting-mode-help"
-                  onChange={(next) => update("mode", next as MeetingMode | "")}
-                  options={[
-                    ...(!id || allowLegacyMode
-                      ? [
-                          {
-                            value: "",
-                            label: id
-                              ? "Not specified (legacy)"
-                              : "Select mode",
-                          },
-                        ]
-                      : []),
-                    { value: "OFFLINE", label: "Offline" },
-                    { value: "ONLINE", label: "Online" },
-                  ]}
-                />
-                <p
-                  id="meeting-mode-help"
-                  className="mt-1.5 text-xs leading-5 text-[#6B6A64]"
-                >
-                  Choose whether attendees meet physically or online.
-                </p>
-              </Field>
-
-              {form.mode === "OFFLINE" && (
-                <Field label="Physical location" htmlFor="meeting-location">
+            <div className="mt-4 space-y-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <Field label={copy.titleLabel} htmlFor="meeting-title">
                   <input
-                    id="meeting-location"
+                    id="meeting-title"
                     required
-                    maxLength={300}
+                    maxLength={200}
                     className={inputClass}
-                    value={form.location}
-                    onChange={(event) => update("location", event.target.value)}
-                    aria-describedby="meeting-location-help"
+                    value={form.title}
+                    onChange={(event) => update("title", event.target.value)}
                   />
-                  <p
-                    id="meeting-location-help"
-                    className="mt-1.5 text-xs leading-5 text-[#6B6A64]"
-                  >
-                    Physical room, building, or site for this offline meeting.
-                  </p>
                 </Field>
-              )}
 
-              <Field
-                label={
-                  form.mode === "ONLINE"
-                    ? "Meeting Link"
-                    : "Meeting Link (optional)"
-                }
-                htmlFor="meeting-link"
-              >
-                <input
-                  id="meeting-link"
-                  type="url"
-                  inputMode="url"
-                  required={form.mode === "ONLINE"}
-                  placeholder="https://meet.google.com/..."
-                  className={inputClass}
-                  value={form.meetingLink}
-                  onChange={(event) =>
-                    update("meetingLink", event.target.value)
+                <Field
+                  label={
+                    clientNameRequired
+                      ? "Client or organization"
+                      : "Client or organization (optional)"
                   }
-                  aria-describedby="meeting-link-help"
-                />
-                <p
-                  id="meeting-link-help"
-                  className="mt-1.5 text-xs leading-5 text-[#6B6A64]"
+                  htmlFor="meeting-client-name"
                 >
-                  {form.mode === "ONLINE"
-                    ? "Required for online meetings. Use a complete HTTP or HTTPS link."
-                    : "Optional for offline meetings. Use a complete HTTP or HTTPS link when provided."}
-                </p>
-              </Field>
+                  <input
+                    id="meeting-client-name"
+                    required={clientNameRequired}
+                    maxLength={200}
+                    className={inputClass}
+                    value={form.clientName}
+                    onChange={(event) =>
+                      update("clientName", event.target.value)
+                    }
+                  />
+                </Field>
+              </div>
+
+              <div>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                  <Field label="Date" htmlFor="meeting-date">
+                    <CustomDatePicker
+                      id="meeting-date"
+                      label="Date"
+                      value={form.date}
+                      onChange={(date) => update("date", date)}
+                    />
+                  </Field>
+
+                  <Field label="Start time" htmlFor="meeting-start">
+                    <WheelTimePicker
+                      id="meeting-start"
+                      label="Start time"
+                      placeholder="Select start time"
+                      value={form.startTime}
+                      fallback="09:00"
+                      onChange={(startTime) => update("startTime", startTime)}
+                    />
+                  </Field>
+
+                  <Field label="End time" htmlFor="meeting-end">
+                    <WheelTimePicker
+                      id="meeting-end"
+                      label="End time"
+                      placeholder="Select end time"
+                      value={form.endTime}
+                      fallback="10:00"
+                      onChange={(endTime) => update("endTime", endTime)}
+                    />
+                  </Field>
+                </div>
+
+                {(timeRangeError || timeRangeDuration) && (
+                  <p
+                    className="mt-2 text-xs leading-5 text-[#6B6A64]"
+                    aria-live="polite"
+                  >
+                    {timeRangeError ? (
+                      <span
+                        className="font-semibold text-red-700"
+                        role="alert"
+                      >
+                        {timeRangeError}
+                      </span>
+                    ) : (
+                      <>
+                        Duration:{" "}
+                        <span className="font-semibold tabular-nums text-[var(--rams-charcoal)]">
+                          {timeRangeDuration}
+                        </span>
+                      </>
+                    )}
+                  </p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <Field label="Mode" htmlFor="meeting-mode">
+                  <CustomSelect
+                    id="meeting-mode"
+                    value={form.mode}
+                    onChange={(next) =>
+                      update("mode", next as MeetingMode | "")
+                    }
+                    options={[
+                      ...(!id || allowLegacyMode
+                        ? [
+                            {
+                              value: "",
+                              label: id
+                                ? "Not specified (legacy)"
+                                : "Select mode",
+                            },
+                          ]
+                        : []),
+                      { value: "OFFLINE", label: "Offline" },
+                      { value: "ONLINE", label: "Online" },
+                    ]}
+                  />
+                </Field>
+
+                <div className="min-w-0 space-y-4">
+                  {form.mode === "OFFLINE" && (
+                    <Field
+                      label="Physical location"
+                      htmlFor="meeting-location"
+                    >
+                      <input
+                        id="meeting-location"
+                        required
+                        maxLength={300}
+                        className={inputClass}
+                        value={form.location}
+                        onChange={(event) =>
+                          update("location", event.target.value)
+                        }
+                      />
+                    </Field>
+                  )}
+
+                  <Field
+                    label={
+                      form.mode === "ONLINE"
+                        ? "Meeting Link"
+                        : "Meeting Link (optional)"
+                    }
+                    htmlFor="meeting-link"
+                  >
+                    <input
+                      id="meeting-link"
+                      type="url"
+                      inputMode="url"
+                      required={form.mode === "ONLINE"}
+                      placeholder="https://meet.google.com/..."
+                      className={inputClass}
+                      value={form.meetingLink}
+                      onChange={(event) =>
+                        update("meetingLink", event.target.value)
+                      }
+                    />
+                  </Field>
+                </div>
+              </div>
 
               {!form.mode && allowLegacyMode && (
-                <div className="rounded-lg border border-dashed border-[#DDD6C9] bg-[#FBFAF7] px-4 py-3 text-xs leading-5 text-[#6B6A64] sm:col-span-2">
+                <div className="rounded-lg border border-dashed border-[#DDD6C9] bg-[#FBFAF7] px-4 py-3 text-xs leading-5 text-[#6B6A64]">
                   This legacy meeting has no stored mode. Existing location and
                   link values are preserved unless you select a mode.
                 </div>
               )}
 
-              <Field label="Start time" htmlFor="meeting-start">
-                <input
-                  id="meeting-start"
-                  type="time"
-                  required
-                  className={inputClass}
-                  value={form.startTime}
-                  onChange={(event) => update("startTime", event.target.value)}
-                />
-              </Field>
+              {(checkingConflicts || conflicts.length > 0) && (
+                <section
+                  className="rounded-lg border border-amber-200 bg-amber-50/60 px-4 py-3.5"
+                  aria-live="polite"
+                >
+                  <h2 className="text-sm font-semibold text-amber-900">
+                    {checkingConflicts
+                      ? "Checking for conflicts..."
+                      : "Possible scheduling conflict"}
+                  </h2>
+                  {conflicts.length > 0 && (
+                    <>
+                      <p className="mt-1 text-xs leading-5 text-amber-900">
+                        Another meeting overlaps this time or shares a
+                        participant. You can still save if this is intentional.
+                      </p>
+                      <ul className="mt-2 space-y-1">
+                        {conflicts.map((conflict, index) => (
+                          <li
+                            key={`${conflict._id ?? "busy"}-${index}`}
+                            className="text-xs text-amber-900"
+                          >
+                            <span className="font-semibold">
+                              {conflict.busy
+                                ? "Busy"
+                                : (conflict.title ?? "Meeting conflict")}
+                            </span>
+                            {!conflict.busy &&
+                              conflict.startAt &&
+                              conflict.endAt &&
+                              `: ${formatTimeRange(conflict.startAt, conflict.endAt)}`}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </section>
+              )}
 
-              <Field label="End time" htmlFor="meeting-end">
-                <input
-                  id="meeting-end"
-                  type="time"
-                  required
-                  className={inputClass}
-                  value={form.endTime}
-                  onChange={(event) => update("endTime", event.target.value)}
-                />
-              </Field>
-
-              <Field
-                label="Description"
-                htmlFor="meeting-description"
-                className="sm:col-span-2"
-              >
+              <Field label="Description (optional)" htmlFor="meeting-description">
                 <textarea
                   id="meeting-description"
-                  rows={4}
+                  rows={2}
                   maxLength={5000}
                   className={inputClass}
                   value={form.description}
@@ -897,310 +1476,24 @@ export default function MeetingForm({
                   }
                 />
               </Field>
-            </div>
-          </section>
 
-          <section className={`${PANEL} px-6 py-6`}>
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F0ECE4] pb-4">
-              <div className="min-w-0">
-                <h2 className="text-sm font-semibold text-[var(--rams-charcoal)]">
-                  Participants
-                </h2>
-                <p className="mt-1 text-xs leading-5 text-[#6B6A64]">
-                  Add active staff accounts from RAMS.
-                </p>
-              </div>
-              <span className="rounded-full border border-[#E7E2D8] px-2.5 py-1 text-[0.66rem] font-semibold text-[#6B6A64]">
-                {selectedInternalCount} internal
-              </span>
-            </div>
-
-            <div className="mt-5 space-y-3">
-              <div>
-                <h3 className="text-sm font-semibold text-[var(--rams-charcoal)]">
-                  Internal participants
-                </h3>
-                <p className="mt-1 text-xs leading-5 text-[#6B6A64]">
-                  Active staff accounts are available. Each selection is stored
-                  by userId.
-                </p>
-              </div>
-              <input
-                type="search"
-                className={inputClass}
-                placeholder="Search by name, email, or role"
-                aria-label="Search internal participants"
-                value={userQuery}
-                onChange={(event) => setUserQuery(event.target.value)}
-              />
-              {participantDirectory.length > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-stone-200 bg-[#FBFAF7] px-4 py-2.5">
-                  <label className="flex cursor-pointer items-center gap-2.5 text-xs font-semibold text-[var(--rams-charcoal)]">
-                    <input
-                      ref={selectAllRef}
-                      type="checkbox"
-                      checked={allFilteredSelected}
-                      onChange={toggleFilteredParticipants}
-                      className="h-4 w-4 accent-[var(--rams-red)]"
-                    />
-                    {copy.selectAllParticipants}
-                  </label>
-                  <span className="text-xs text-[#6B6A64]">
-                    {copy.selectedParticipants
-                      .replace("{selected}", String(selectedInternalCount))
-                      .replace("{total}", String(participantTotal))}
-                  </span>
-                </div>
-              )}
-              {participantDirectory.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-[#DDD6C9] px-4 py-5 text-sm text-[#6B6A64]">
-                  No registered accounts match this search.
-                </p>
-              ) : (
-                <ul className="max-h-64 divide-y divide-[#F0ECE4] overflow-y-auto rounded-lg border border-[#E7E2D8]">
-                  {participantDirectory.map((entry) => {
-                    const checked = form.participantIds.includes(entry.id);
-                    return (
-                      <li key={entry.id}>
-                        <label className="flex cursor-pointer items-center gap-3 px-4 py-3 transition hover:bg-[#FBFAF7]">
-                          <input
-                            aria-label={`Participant: ${entry.email}`}
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleParticipant(entry.id)}
-                            className="h-4 w-4 accent-[var(--rams-red)]"
-                          />
-                          <Initials
-                            value={directoryDisplayName(entry)}
-                            className="h-8 w-8"
-                          />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-semibold text-[var(--rams-charcoal)]">
-                              {directoryDisplayName(entry)}
-                            </span>
-                            <span className="mt-0.5 block truncate text-xs text-[#6B6A64]">
-                              {entry.email}
-                            </span>
-                          </span>
-                          <Badge tone={roleTone(entry.role)}>
-                            {entry.role}
-                          </Badge>
-                        </label>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-
-            <div className="mt-6 space-y-3 border-t border-[#F0ECE4] pt-5">
-              <div>
-                <h3 className="text-sm font-semibold text-[var(--rams-charcoal)]">
-                  {copy.additionalReminderEmailsLabel}
-                </h3>
-                <p className="mt-1 text-xs leading-5 text-[#6B6A64]">
-                  {copy.additionalReminderEmailsHint}
-                </p>
-              </div>
-              <textarea
-                className={`${inputClass} min-h-24`}
-                aria-label={copy.additionalReminderEmailsLabel}
-                placeholder="staff@example.com"
-                value={form.additionalReminderEmails}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    additionalReminderEmails: event.target.value,
-                  }))
-                }
-              />
-            </div>
-          </section>
-
-          {canManageAttachments && (
-            <section className={`${PANEL} px-6 py-6`}>
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F0ECE4] pb-4">
-                <div className="min-w-0">
-                  <h2 className="text-sm font-semibold text-[var(--rams-charcoal)]">
-                    Attachments
-                  </h2>
-                  <p className="mt-1 text-xs leading-5 text-[#6B6A64]">
-                    PDF, PowerPoint, or Word. Maximum 20 MB per file and 10
-                    files per meeting.
-                  </p>
-                </div>
-                {existingAttachmentCount > 0 && (
-                  <span className="rounded-full border border-[#E7E2D8] px-2.5 py-1 text-[0.66rem] font-semibold text-[#6B6A64]">
-                    {existingAttachmentCount} attached
-                  </span>
-                )}
-              </div>
-
-              <div className="mt-5 space-y-4">
-                {meeting && meeting.attachments.length > 0 && (
-                  <ul className="divide-y divide-[#F0ECE4] rounded-lg border border-[#E7E2D8]">
-                    {meeting.attachments.map((attachment) => (
-                      <li
-                        key={attachment.id}
-                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-                      >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <FileIcon />
-                          <div className="min-w-0">
-                            <a
-                              href={attachment.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="break-all text-sm font-semibold text-[var(--rams-charcoal)] hover:text-[var(--rams-red)]"
-                            >
-                              {attachment.filename}
-                            </a>
-                            <p className="mt-0.5 text-xs text-[#6B6A64]">
-                              {formatBytes(attachment.size)}
-                            </p>
-                          </div>
-                        </div>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          className="min-h-9 px-3 py-1.5 text-xs"
-                          disabled={removingAttachmentId === attachment.id}
-                          onClick={() =>
-                            void removeExistingAttachment(attachment.id)
-                          }
-                        >
-                          {removingAttachmentId === attachment.id
-                            ? "Removing..."
-                            : "Remove"}
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
-                <Field
-                  label={
-                    existingAttachmentCount > 0
-                      ? "Add more documents"
-                      : "Add documents"
-                  }
-                  htmlFor="meeting-files"
+              <div className="mt-2 flex flex-wrap items-center justify-end gap-3 border-t border-[#F0ECE4] pt-4">
+                <Link
+                  href={backHref}
+                  className="px-3 py-2 text-sm font-semibold text-[#6B6A64] transition hover:text-[var(--rams-charcoal)]"
                 >
-                  <input
-                    id="meeting-files"
-                    type="file"
-                    multiple
-                    accept=".pdf,.ppt,.pptx,.doc,.docx"
-                    className="block w-full rounded-lg border border-dashed border-[#DDD6C9] bg-[#FBFAF7] px-4 py-4 text-sm text-[#6B6A64] transition file:mr-4 file:rounded-lg file:border-0 file:bg-[var(--rams-red)] file:px-4 file:py-2 file:text-xs file:font-semibold file:text-white hover:border-[var(--rams-red)]/35 hover:file:bg-[var(--rams-red-dark)]"
-                    onChange={chooseFiles}
-                    disabled={saving}
-                    aria-describedby="meeting-files-help"
-                  />
-                </Field>
-                <p id="meeting-files-help" className="text-xs text-[#6B6A64]">
-                  Files are uploaded after the meeting is saved.
-                </p>
-
-                {files.length > 0 && (
-                  <ul className="divide-y divide-[#F0ECE4] rounded-lg border border-[#E7E2D8]">
-                    {files.map(({ key, file }, index) => (
-                      <li
-                        key={key}
-                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-                      >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <FileIcon />
-                          <div className="min-w-0">
-                            <p className="break-all text-sm font-semibold text-[var(--rams-charcoal)]">
-                              {file.name}
-                            </p>
-                            <p className="mt-0.5 text-xs text-[#6B6A64]">
-                              {formatBytes(file.size)}
-                            </p>
-                          </div>
-                        </div>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          className="min-h-9 px-3 py-1.5 text-xs"
-                          disabled={saving}
-                          onClick={() =>
-                            setFiles((current) =>
-                              current.filter(
-                                (_, itemIndex) => itemIndex !== index,
-                              ),
-                            )
-                          }
-                        >
-                          Remove
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
-                {fileError && (
-                  <p
-                    className="text-sm font-semibold text-red-700"
-                    role="alert"
-                  >
-                    {fileError}
-                  </p>
-                )}
+                  Cancel
+                </Link>
+                <Button disabled={saving}>
+                  {saving
+                    ? "Saving..."
+                    : id
+                      ? "Save changes"
+                      : "Schedule meeting"}
+                </Button>
               </div>
-            </section>
-          )}
-
-          {(checkingConflicts || conflicts.length > 0) && (
-            <section
-              className="rounded-lg border border-amber-200 bg-amber-50/60 px-5 py-4"
-              aria-live="polite"
-            >
-              <h2 className="text-sm font-semibold text-amber-900">
-                {checkingConflicts
-                  ? "Checking for conflicts..."
-                  : "Possible scheduling conflict"}
-              </h2>
-              {conflicts.length > 0 && (
-                <>
-                  <p className="mt-1 text-xs leading-5 text-amber-900">
-                    Another meeting overlaps this time or shares a participant.
-                    You can still save if this is intentional.
-                  </p>
-                  <ul className="mt-2 space-y-1">
-                    {conflicts.map((conflict, index) => (
-                      <li
-                        key={`${conflict._id ?? "busy"}-${index}`}
-                        className="text-xs text-amber-900"
-                      >
-                        <span className="font-semibold">
-                          {conflict.busy
-                            ? "Busy"
-                            : (conflict.title ?? "Meeting conflict")}
-                        </span>
-                        {!conflict.busy &&
-                          conflict.startAt &&
-                          conflict.endAt &&
-                          `: ${formatTimeRange(conflict.startAt, conflict.endAt)}`}
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-            </section>
-          )}
-
-          <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 rounded-lg border border-[#E7E2D8] bg-[#FBFAF7] px-4 py-3">
-            <Link
-              href={backHref}
-              className="px-3 py-2 text-sm font-semibold text-[#6B6A64] transition hover:text-[var(--rams-charcoal)]"
-            >
-              Cancel
-            </Link>
-            <Button disabled={saving}>
-              {saving ? "Saving..." : id ? "Save changes" : "Schedule meeting"}
-            </Button>
-          </div>
+            </div>
+          </section>
         </form>
       </div>
     </div>

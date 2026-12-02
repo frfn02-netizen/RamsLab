@@ -1812,7 +1812,7 @@ function PublicServiceEditor() {
     );
 
   const setSection = (
-    section: "services" | "experts",
+    section: "services",
     locale: "en" | "id",
     value: string,
   ) =>
@@ -1896,11 +1896,6 @@ function PublicServiceEditor() {
               onChange={(locale, value) =>
                 setSection("services", locale, value)
               }
-            />
-            <BilingualField
-              label="Experts title"
-              value={content.experts.title}
-              onChange={(locale, value) => setSection("experts", locale, value)}
             />
           </Section>
         </>

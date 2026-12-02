@@ -132,51 +132,6 @@ export type PartnerInput = Omit<
 >;
 export type PartnerUpdateInput = Partial<PartnerInput>;
 
-export interface ExpertEducation {
-  degree: string;
-  field: string;
-  institution: string;
-  startYear?: number;
-  endYear?: number;
-}
-
-export interface Expert {
-  _id: string;
-  name: string;
-  title?: string;
-  employeeId?: string;
-  nip?: string;
-  nidn?: string;
-  faculty?: string;
-  department?: string;
-  institution?: string;
-  program?: string;
-  position?: string;
-  phone?: string;
-  photo?: string;
-  bio?: string;
-  linkedin?: string;
-  specialization: string[];
-  showNip: boolean;
-  showNidn: boolean;
-  education?: ExpertEducation[];
-  sintaUrl?: string;
-  googleScholarUrl?: string;
-  scopusUrl?: string;
-  orcidUrl?: string;
-  hIndex?: number;
-  publicationCount?: number;
-  projectCount?: number;
-  awardCount?: number;
-  published: boolean;
-  isPublic: boolean;
-  order: number;
-  createdAt: string;
-  updatedAt: string;
-}
-export type ExpertInput = Omit<Expert, "_id" | "createdAt" | "updatedAt">;
-export type ExpertUpdateInput = Partial<ExpertInput>;
-
 export interface Dosen {
   _id: string;
   userId: string;
@@ -374,34 +329,6 @@ export type CmsEventInput = Omit<
 >;
 export type CmsEventUpdateInput = Partial<CmsEventInput>;
 
-export type PeopleRefKind = "DOSEN" | "STUDENT" | "ALUMNI";
-
-export interface PeopleRef {
-  kind: PeopleRefKind;
-  id: string;
-}
-
-export interface PublicServiceExpert {
-  _id: string;
-  peopleRef?: PeopleRef;
-  displayName?: string;
-  expertise?: BilingualText;
-  order: number;
-  published: boolean;
-  createdAt: string;
-  updatedAt: string;
-  updatedBy?: string;
-}
-
-export interface PublicServiceExpertInput {
-  peopleRef: PeopleRef;
-  displayName?: string;
-  expertise?: BilingualText;
-  order: number;
-  published: boolean;
-}
-export type PublicServiceExpertUpdateInput = Partial<PublicServiceExpertInput>;
-
 export interface PublicServiceCompany {
   id?: string;
   name: string;
@@ -449,24 +376,6 @@ export interface PublicEvent {
   eventDate?: string | null;
   location?: BilingualText;
   order: number;
-}
-
-export interface PublicServicePageData {
-  experts: Array<{
-    id: string;
-    peopleId: string;
-    expertise?: BilingualText;
-    order: number;
-    person: PublicPerson;
-  }>;
-  services: Array<{
-    id: string;
-    code?: string;
-    title: BilingualText;
-    description?: BilingualText;
-    images: string[];
-    order: number;
-  }>;
 }
 
 export interface PublicServiceDetail {

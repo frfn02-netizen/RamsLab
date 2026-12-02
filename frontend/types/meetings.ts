@@ -18,15 +18,6 @@ export interface MeetingUserSummary {
   role: UserRole;
 }
 
-export interface MeetingAttachment {
-  id: string;
-  url: string;
-  filename: string;
-  mimeType: string;
-  size: number;
-  uploadedAt: string;
-}
-
 export interface Meeting {
   _id: string;
   title: string;
@@ -41,7 +32,6 @@ export interface Meeting {
   picIds?: string[];
   pics?: MeetingUserSummary[];
   primaryPic?: MeetingUserSummary;
-  additionalPics?: MeetingUserSummary[];
   participants: MeetingUserSummary[];
   participantIds: string[];
   meetingLink: string | null;
@@ -50,7 +40,6 @@ export interface Meeting {
   cancelledAt?: string | null;
   cancelledBy?: string | null;
   cancellationReason?: string | null;
-  attachments: MeetingAttachment[];
   createdAt: string;
   updatedAt: string;
   canEdit: boolean;
@@ -79,7 +68,6 @@ export interface MeetingCalendarEvent {
   location?: string | null;
   meetingLink?: string | null;
   primaryPicName?: string;
-  additionalPicNames?: string[];
   involvesHighlightedUser?: boolean;
 }
 
@@ -116,7 +104,7 @@ export interface MeetingInput {
   picIds: string[];
   participantIds: string[];
   meetingLink: string | null;
-  additionalReminderEmails: string[];
+  additionalReminderEmails?: string[];
 }
 
 export type MeetingUpdateInput = Partial<MeetingInput> & {

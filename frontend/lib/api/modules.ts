@@ -36,11 +36,7 @@ import type {
   CmsEventUpdateInput,
   PublicEvent,
   PublicServiceDetail,
-  PublicServiceExpert,
-  PublicServiceExpertInput,
-  PublicServiceExpertUpdateInput,
   PublicServiceInput,
-  PublicServicePageData,
   PublicServiceProject,
   PublicServiceProjectInput,
   PublicServiceProjectUpdateInput,
@@ -50,9 +46,6 @@ import type {
   Student,
   StudentInput,
   StudentUpdateInput,
-  Expert,
-  ExpertInput,
-  ExpertUpdateInput,
   HomepageVideo,
   HomepageVideoInput,
   HomepageVideoUpdateInput,
@@ -364,32 +357,6 @@ export const deleteEvent = async (id: string) => {
   });
 };
 
-export const getPublicServiceExperts = () =>
-  apiRequest<PublicServiceExpert[]>("/admin/public-service/experts");
-export const getPublicServiceExpert = (id: string) =>
-  apiRequest<PublicServiceExpert>(
-    `/admin/public-service/experts/${encodeURIComponent(id)}`,
-  );
-export const createPublicServiceExpert = (input: PublicServiceExpertInput) =>
-  apiRequest<PublicServiceExpert>("/admin/public-service/experts", {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
-export const updatePublicServiceExpert = (
-  id: string,
-  input: PublicServiceExpertUpdateInput,
-) =>
-  apiRequest<PublicServiceExpert>(
-    `/admin/public-service/experts/${encodeURIComponent(id)}`,
-    { method: "PATCH", body: JSON.stringify(input) },
-  );
-export const deletePublicServiceExpert = async (id: string) => {
-  await apiRequestWithMeta(
-    `/admin/public-service/experts/${encodeURIComponent(id)}`,
-    { method: "DELETE" },
-  );
-};
-
 export const getPublicServices = () =>
   apiRequest<PublicServiceRecord[]>("/admin/public-service/services");
 export const getPublicService = (id: string) =>
@@ -514,32 +481,6 @@ export const uploadPartnerLogo = (id: string, file: File) =>
     timeoutMs: 30000,
   });
 
-export const getExpertList = () => apiRequest<Expert[]>("/experts");
-export const getExpertById = (id: string) =>
-  apiRequest<Expert>(`/experts/${encodeURIComponent(id)}`);
-export const createExpert = (input: ExpertInput) =>
-  apiRequest<Expert>("/experts", {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
-export const updateExpert = (id: string, input: ExpertUpdateInput) =>
-  apiRequest<Expert>(`/experts/${encodeURIComponent(id)}`, {
-    method: "PATCH",
-    body: JSON.stringify(input),
-  });
-export const deleteExpert = async (id: string) => {
-  await apiRequestWithMeta(`/experts/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-  });
-};
-export const uploadExpertPhoto = (id: string, file: File) =>
-  apiRequest<Expert>(`/experts/${encodeURIComponent(id)}/photo`, {
-    method: "POST",
-    body: file,
-    headers: { "Content-Type": file.type },
-    timeoutMs: 30000,
-  });
-
 export const getResearchAreas = () =>
   apiRequest<ResearchArea[]>("/admin/research");
 export const getResearchAreaById = (id: string) =>
@@ -599,9 +540,6 @@ export const getPublicPartners = (
 ) => apiRequest<Partner[]>(`/public/partners/${type.toLowerCase()}`, options);
 export const getPublicHomepagePartners = (options?: ApiRequestOptions) =>
   apiRequest<Partner[]>("/public/partners/homepage", options);
-export const getPublicExperts = () => apiRequest<Expert[]>("/public/experts");
-export const getPublicExpertById = (id: string) =>
-  apiRequest<Expert>(`/public/experts/${encodeURIComponent(id)}`);
 export const getPublicResearch = (options?: ApiRequestOptions) =>
   apiRequest<PublicResearchArea[]>("/public/research", options);
 export const getPublicResearchArea = (slug: string) =>
@@ -612,8 +550,6 @@ export const getPublicResearchHighlights = (options?: ApiRequestOptions) =>
   apiRequest<ResearchHighlight[]>("/public/research-highlights", options);
 export const getPublicEvents = (options?: ApiRequestOptions) =>
   apiRequest<PublicEvent[]>("/public/events", options);
-export const getPublicServicePage = (options?: ApiRequestOptions) =>
-  apiRequest<PublicServicePageData>("/public/public-services", options);
 export const getPublicServiceDetail = (id: string) =>
   apiRequest<PublicServiceDetail>(
     `/public/public-services/${encodeURIComponent(id)}`,

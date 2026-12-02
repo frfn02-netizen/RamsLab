@@ -36,8 +36,6 @@ export default function AddInternalAccount() {
     if (!open) return;
 
     function handleKeyDown(event: KeyboardEvent) {
-      // A nested dropdown handles Escape first and prevents the default. Do not
-      // close the whole dialog on that same key press.
       if (event.defaultPrevented) return;
       if (event.key === "Escape" && !saving) setOpen(false);
     }

@@ -39,6 +39,21 @@ const CSRF_STORAGE_KEY = "rams_csrf_token";
 const CSRF_SHARED_STORAGE_KEY = "rams_csrf_token_shared";
 const MUTATION_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 
+// Auth flows whose 401 means bad credentials or an absent session, not an
+// expired session for a signed-in user. Their response must surface the
+// backend message and must not tear down the current auth state.
+const SESSION_EXEMPT_AUTH_PATHS = new Set([
+  "/auth/login",
+  "/auth/register",
+  "/auth/forgot-password",
+  "/auth/reset-password",
+  "/auth/me",
+]);
+
+function isSessionExemptAuthPath(path: string) {
+  return SESSION_EXEMPT_AUTH_PATHS.has(path.split("?")[0] ?? path);
+}
+
 export type ApiResponse<T> = {
   success: boolean;
   message?: string;
@@ -230,11 +245,13 @@ async function requestEnvelope<T>(
     return requestEnvelope<T>(path, options, true);
   }
   if (!response.ok || body.success === false) {
-    if (response.status === 401 && !path.startsWith("/auth/"))
-      unauthorizedHandler?.();
+    const sessionExemptAuth =
+      response.status === 401 && isSessionExemptAuthPath(path);
+    if (response.status === 401 && !sessionExemptAuth) unauthorizedHandler?.();
     throw new ApiError(body.message ?? "Request failed", response.status, {
       ...getErrorDetails(body.errors),
       ...(body.code ? { code: body.code } : {}),
+      ...(sessionExemptAuth ? { authFlow: true } : {}),
     });
   }
   return body;

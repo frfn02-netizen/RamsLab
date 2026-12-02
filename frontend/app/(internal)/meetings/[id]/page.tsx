@@ -19,7 +19,7 @@ export default async function MeetingsDetailPage({
     <MeetingDetail
       id={id}
       basePath="/meetings"
-      calendarPath="/meetings/calendar"
+      calendarPath={null}
     />
   );
 }

@@ -159,9 +159,6 @@ export interface PublicServiceContent {
   services: {
     title: BilingualText;
   };
-  experts: {
-    title: BilingualText;
-  };
 }
 
 export interface SiteContentMap {

@@ -67,6 +67,36 @@ const nextConfig: NextConfig = {
         destination: "/:locale/meetings",
         permanent: true,
       },
+      {
+        source: "/meetings/calendar",
+        destination: "/meetings",
+        permanent: false,
+      },
+      {
+        source: "/:locale/meetings/calendar",
+        destination: "/:locale/meetings",
+        permanent: false,
+      },
+      {
+        source: "/meetings/mine",
+        destination: "/meetings",
+        permanent: false,
+      },
+      {
+        source: "/:locale/meetings/mine",
+        destination: "/:locale/meetings",
+        permanent: false,
+      },
+      {
+        source: "/meetings/my",
+        destination: "/meetings",
+        permanent: false,
+      },
+      {
+        source: "/:locale/meetings/my",
+        destination: "/:locale/meetings",
+        permanent: false,
+      },
     ];
   },
 

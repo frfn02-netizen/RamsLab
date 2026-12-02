@@ -21,3 +21,8 @@ export function meetingStatusLabel(status: MeetingStatus) {
   if (status === "PAST") return "Past";
   return "Upcoming";
 }
+
+// Plan wording used where "Upcoming" would collide with a section label.
+export function meetingPlanLabel(status: MeetingStatus) {
+  return status === "UPCOMING" ? "Scheduled" : meetingStatusLabel(status);
+}

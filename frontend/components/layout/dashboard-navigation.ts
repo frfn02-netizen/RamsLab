@@ -37,7 +37,6 @@ export const dashboardNavigationGroups: readonly DashboardNavGroup[] = [
     label: "People",
     items: [
       ["Lecturers", "/dashboard/dosen", "lecturers"],
-      ["Experts", "/dashboard/experts", "experts"],
       ["Students", "/dashboard/students", "students"],
       ["Alumni", "/dashboard/alumni", "alumni"],
     ],

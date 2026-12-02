@@ -82,22 +82,5 @@ export const checkMeetingConflicts = (input: {
     body: JSON.stringify(input),
   });
 
-export const uploadMeetingAttachment = (id: string, file: File) =>
-  apiRequest<Meeting>(`/meetings/${encodeURIComponent(id)}/attachments`, {
-    method: "POST",
-    body: file,
-    headers: {
-      "Content-Type": file.type,
-      "X-Original-Filename": file.name,
-    },
-    timeoutMs: 60000,
-  });
-
-export const removeMeetingAttachment = (id: string, attachmentId: string) =>
-  apiRequest<Meeting>(
-    `/meetings/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`,
-    { method: "DELETE" },
-  );
-
 export const getUserDirectory = () =>
   apiRequest<UserDirectoryEntry[]>("/users/directory");
