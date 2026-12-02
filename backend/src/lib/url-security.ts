@@ -27,6 +27,51 @@ export function safeHttpUrl(value?: string | null): string | undefined {
   return value;
 }
 
+export function isSafeHttpsUrl(value: string): boolean {
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+// Publication PDFs may only be served from the approved asset hosts. Anything
+// else must be rejected instead of being turned into a redirect target.
+export function isAllowedPublicationPdfHost(hostname: string): boolean {
+  const normalized = hostname.toLowerCase();
+  return (
+    normalized === "res.cloudinary.com" ||
+    normalized === "rams.co.id" ||
+    normalized.endsWith(".rams.co.id")
+  );
+}
+
+export function isAllowedPublicationPdfUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" && isAllowedPublicationPdfHost(url.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+// Site-content images accept HTTPS URLs or a local /assets/ path. This
+// deliberately rejects javascript:, data:, protocol-relative, and traversal
+// values.
+export function isSafeSiteImageUrl(value: string): boolean {
+  const trimmed = value.trim();
+  if (trimmed.startsWith("/assets/")) {
+    return (
+      !trimmed.includes("..") &&
+      !trimmed.includes("\\") &&
+      !/[\u0000-\u001f\u007f]/.test(trimmed)
+    );
+  }
+  return isSafeHttpsUrl(trimmed);
+}
+
 // Photo values written before the URL-first profile storage still use plain
 // image filenames (e.g. `profile-1.jpg`), so those stay valid alongside full
 // http(s) URLs. Anything else — javascript:, data:, vbscript:, empty or an

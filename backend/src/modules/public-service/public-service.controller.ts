@@ -2,43 +2,27 @@ import type { Request, Response } from "express";
 import { MongoServerError, ObjectId } from "mongodb";
 import { ZodError } from "zod";
 import { SECURITY_LIMITS } from "../../config/security.js";
-import { findAlumniById } from "../alumni/alumni.repository.js";
-import { findDosenById } from "../dosen/dosen.repository.js";
-import { findStudentById } from "../students/student.repository.js";
 import {
-  toPublicAlumniProfile,
-  toPublicDosenProfile,
-  toPublicStudentProfile,
-} from "../public/public-profile.js";
-import {
-  createPublicServiceExpertSchema,
   createPublicServiceSchema,
   createPublicServiceProjectSchema,
-  updatePublicServiceExpertSchema,
   updatePublicServiceSchema,
   updatePublicServiceProjectSchema,
 } from "./public-service.schema.js";
 import {
   createPublicService,
-  createPublicServiceExpert,
   createPublicServiceProject,
   deletePublicService,
-  deletePublicServiceExpert,
   deletePublicServiceProject,
-  findAllPublicServiceExperts,
   findAllPublicServices,
   findAllPublicServiceProjects,
   findPublicServiceById,
-  findPublicServiceExpertById,
   findPublicServiceProjectById,
   findPublicServiceProjectsWithFilters,
   updatePublicService,
-  updatePublicServiceExpert,
   updatePublicServiceProject,
 } from "./public-service.repository.js";
 import type {
   PublicService,
-  PublicServiceExpert,
   PublicServiceProject,
 } from "./public-service.types.js";
 import { uploadPublicServiceImage } from "../../lib/cloudinary.js";
@@ -53,18 +37,6 @@ function validationError(error: unknown): error is ZodError {
 function duplicateError(error: unknown): boolean {
   return error instanceof MongoServerError && error.code === 11000;
 }
-
-function adminExpert(expert: PublicServiceExpert) {
-  return {
-    ...expert,
-    _id: expert._id?.toString(),
-    peopleRef: expert.peopleRef
-      ? { kind: expert.peopleRef.kind, id: expert.peopleRef.id.toString() }
-      : undefined,
-    updatedBy: expert.updatedBy?.toString(),
-  };
-}
-
 function adminService(service: PublicService) {
   return {
     ...service,
@@ -90,33 +62,6 @@ function publicProject(project: PublicServiceProject) {
     client: project.client,
     period: project.period,
     order: project.order,
-  };
-}
-
-async function publicExpert(req: Request, expert: PublicServiceExpert) {
-  let person = null;
-  if (expert.peopleRef?.kind === "DOSEN") {
-    const member = await findDosenById(expert.peopleRef.id.toString());
-    person = member?.isPublic ? toPublicDosenProfile(req, member) : null;
-  }
-  if (expert.peopleRef?.kind === "STUDENT") {
-    const member = await findStudentById(expert.peopleRef.id.toString());
-    person = member?.isPublic ? toPublicStudentProfile(req, member) : null;
-  }
-  if (expert.peopleRef?.kind === "ALUMNI") {
-    const member = await findAlumniById(expert.peopleRef.id.toString());
-    person =
-      member?.isPublic && member.reviewStatus === "APPROVED"
-        ? toPublicAlumniProfile(req, member)
-        : null;
-  }
-  if (!person) return null;
-  return {
-    id: expert._id?.toString() ?? "",
-    peopleId: person.id,
-    expertise: expert.expertise,
-    order: expert.order,
-    person,
   };
 }
 
@@ -149,136 +94,6 @@ function publicService(service: PublicService, detail = false) {
         }
       : {}),
   };
-}
-
-export async function getPublicServiceExpertListController(
-  _req: Request,
-  res: Response,
-) {
-  try {
-    return res.json({
-      success: true,
-      data: (await findAllPublicServiceExperts()).map(adminExpert),
-    });
-  } catch {
-    return res.status(500).json({
-      success: false,
-      message: "Failed to fetch public service experts",
-    });
-  }
-}
-
-export async function getPublicServiceExpertController(
-  req: Request,
-  res: Response,
-) {
-  const id = req.params.id as string;
-  if (!ObjectId.isValid(id)) {
-    return res
-      .status(400)
-      .json({ success: false, message: "Invalid expert ID" });
-  }
-  try {
-    const expert = await findPublicServiceExpertById(id);
-    if (!expert) {
-      return res
-        .status(404)
-        .json({ success: false, message: "Expert not found" });
-    }
-    return res.json({ success: true, data: adminExpert(expert) });
-  } catch {
-    return res.status(500).json({
-      success: false,
-      message: "Failed to fetch public service expert",
-    });
-  }
-}
-
-export async function createPublicServiceExpertController(
-  req: Request,
-  res: Response,
-) {
-  try {
-    const expert = await createPublicServiceExpert(
-      createPublicServiceExpertSchema.parse(req.body),
-      req.user?.userId,
-    );
-    return res.status(201).json({ success: true, data: adminExpert(expert) });
-  } catch (error: unknown) {
-    if (validationError(error)) {
-      return res.status(400).json({
-        success: false,
-        message: "Validation failed",
-        errors: error.issues,
-      });
-    }
-    return res.status(500).json({
-      success: false,
-      message: "Failed to create public service expert",
-    });
-  }
-}
-
-export async function updatePublicServiceExpertController(
-  req: Request,
-  res: Response,
-) {
-  const id = req.params.id as string;
-  if (!ObjectId.isValid(id)) {
-    return res
-      .status(400)
-      .json({ success: false, message: "Invalid expert ID" });
-  }
-  try {
-    const expert = await updatePublicServiceExpert(
-      id,
-      updatePublicServiceExpertSchema.parse(req.body),
-      req.user?.userId,
-    );
-    if (!expert) {
-      return res
-        .status(404)
-        .json({ success: false, message: "Expert not found" });
-    }
-    return res.json({ success: true, data: adminExpert(expert) });
-  } catch (error: unknown) {
-    if (validationError(error)) {
-      return res.status(400).json({
-        success: false,
-        message: "Validation failed",
-        errors: error.issues,
-      });
-    }
-    return res.status(500).json({
-      success: false,
-      message: "Failed to update public service expert",
-    });
-  }
-}
-
-export async function deletePublicServiceExpertController(
-  req: Request,
-  res: Response,
-) {
-  const id = req.params.id as string;
-  if (!ObjectId.isValid(id)) {
-    return res
-      .status(400)
-      .json({ success: false, message: "Invalid expert ID" });
-  }
-  try {
-    if (!(await deletePublicServiceExpert(id))) {
-      return res
-        .status(404)
-        .json({ success: false, message: "Expert not found" });
-    }
-    return res.json({ success: true, message: "Expert removed successfully" });
-  } catch {
-    return res.status(500).json({
-      success: false,
-      message: "Failed to remove public service expert",
-    });
-  }
 }
 
 export async function getPublicServiceListController(
@@ -462,20 +277,14 @@ export async function uploadPublicServiceImageController(
 }
 
 export async function getPublicPublicServiceListController(
-  req: Request,
+  _req: Request,
   res: Response,
 ) {
   try {
-    const [experts, services] = await Promise.all([
-      findAllPublicServiceExperts({ publishedOnly: true }),
-      findAllPublicServices({ publishedOnly: true }),
-    ]);
+    const services = await findAllPublicServices({ publishedOnly: true });
     return res.json({
       success: true,
       data: {
-        experts: (
-          await Promise.all(experts.map((expert) => publicExpert(req, expert)))
-        ).filter((expert) => expert !== null),
         services: services.map((service) => publicService(service)),
       },
     });

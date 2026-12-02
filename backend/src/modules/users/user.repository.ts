@@ -22,6 +22,48 @@ export async function findUserByEmail(email: string): Promise<User | null> {
   });
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Case-insensitive lookup used when validating a new email address. Legacy
+ * accounts may still store a mixed-case address, so an exact match would miss
+ * the conflict. `excludeUserId` skips the account being updated.
+ */
+export async function findUserByEmailAddress(
+  email: string,
+  excludeUserId?: ObjectId,
+): Promise<User | null> {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return null;
+
+  const filter: Filter<User> = {
+    email: { $regex: `^${escapeRegExp(normalized)}$`, $options: "i" },
+  };
+  if (excludeUserId) {
+    filter._id = { $ne: excludeUserId };
+  }
+
+  return getUsersCollection().findOne(filter);
+}
+
+/**
+ * Updates only the login/profile email of an account. Callers must perform the
+ * uniqueness checks first; the unique email index remains the final guard.
+ */
+export async function updateUserEmail(
+  userId: ObjectId,
+  email: string,
+): Promise<boolean> {
+  const result = await getUsersCollection().updateOne(
+    { _id: userId },
+    { $set: { email: email.trim().toLowerCase(), updatedAt: new Date() } },
+  );
+
+  return result.matchedCount === 1;
+}
+
 export async function findUserById(id: string): Promise<User | null> {
   if (!ObjectId.isValid(id)) {
     return null;

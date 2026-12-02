@@ -54,6 +54,31 @@ export async function findDosenByEmployeeId(
   });
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Finds another lecturer profile that already uses the given email address
+ * (case-insensitive). `excludeId` skips the profile currently being updated.
+ */
+export async function findDosenByEmail(
+  email: string,
+  excludeId?: ObjectId,
+): Promise<Dosen | null> {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return null;
+
+  const filter: Record<string, unknown> = {
+    email: { $regex: `^${escapeRegExp(normalized)}$`, $options: "i" },
+  };
+  if (excludeId) {
+    filter._id = { $ne: excludeId };
+  }
+
+  return getDosenCollection().findOne(filter);
+}
+
 /**
  * Detects a profile conflict before an auth account is provisioned. The
  * employeeId unique index is the final guarantee; nip and nidn are checked

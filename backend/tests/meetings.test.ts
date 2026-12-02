@@ -4,12 +4,7 @@ import { ObjectId } from "mongodb";
 
 import app from "../src/app.js";
 import { connectDatabase } from "../src/config/database.js";
-import {
-  addMeetingAttachment,
-  getMeetingsCollection,
-} from "../src/modules/meetings/meeting.repository.js";
-import { MAX_MEETING_ATTACHMENTS } from "../src/modules/meetings/meeting.schema.js";
-import type { MeetingAttachment } from "../src/modules/meetings/meeting.types.js";
+import { getMeetingsCollection } from "../src/modules/meetings/meeting.repository.js";
 import { getUsersCollection } from "../src/modules/users/user.repository.js";
 import {
   ensureTestUsers,
@@ -81,38 +76,6 @@ async function createCancellationMeeting(
 
   expect(response.status).toBe(201);
   return response.body.data.meeting._id as string;
-}
-
-function buildSeedAttachment(index: number, stamp: number): MeetingAttachment {
-  return {
-    id: `seed-${stamp}-${index}`,
-    url: `https://res.cloudinary.com/test/raw/upload/seed-${stamp}-${index}.pdf`,
-    publicId: `rams-platform/meetings/seed-${stamp}-${index}`,
-    filename: `seed-${stamp}-${index}.pdf`,
-    mimeType: "application/pdf",
-    size: 1024,
-    uploadedAt: new Date(),
-  };
-}
-
-async function seedMeetingWithAttachments(count: number): Promise<string> {
-  const now = new Date();
-  const stamp = now.getTime();
-  const result = await getMeetingsCollection().insertOne({
-    title: `${TITLE_PREFIX} attachment cap ${stamp}`,
-    description: "",
-    startAt: new Date("2031-01-01T09:00:00.000Z"),
-    endAt: new Date("2031-01-01T10:00:00.000Z"),
-    createdBy: new ObjectId(TEST_DOSEN_USER_ID),
-    participantIds: [],
-    meetingLink: null,
-    attachments: Array.from({ length: count }, (_, index) =>
-      buildSeedAttachment(index, stamp),
-    ),
-    createdAt: now,
-    updatedAt: now,
-  });
-  return result.insertedId.toHexString();
 }
 
 beforeAll(async () => {
@@ -247,8 +210,9 @@ describe("Meetings API", () => {
     expect(createdMeeting.picIds).toEqual([OTHER_DOSEN_ID, TEST_ADMIN_USER_ID]);
     expect(createdMeeting.primaryPic.id).toBe(OTHER_DOSEN_ID);
     expect(
-      createdMeeting.additionalPics.map((pic: { id: string }) => pic.id),
-    ).toEqual([TEST_ADMIN_USER_ID]);
+      createdMeeting.pics.map((pic: { id: string }) => pic.id),
+    ).toEqual([OTHER_DOSEN_ID, TEST_ADMIN_USER_ID]);
+    expect(createdMeeting).not.toHaveProperty("additionalPics");
 
     const edited = await request(app)
       .patch(`/api/meetings/${createdMeeting._id}`)
@@ -259,7 +223,10 @@ describe("Meetings API", () => {
       });
     expect(edited.status).toBe(200);
     expect(edited.body.data.meeting.picIds).toEqual([OTHER_DOSEN_ID]);
-    expect(edited.body.data.meeting.additionalPics).toBeUndefined();
+    expect(edited.body.data.meeting.pics).toEqual([
+      expect.objectContaining({ id: OTHER_DOSEN_ID }),
+    ]);
+    expect(edited.body.data.meeting).not.toHaveProperty("additionalPics");
   });
 
   it("derives status and cancels explicitly", async () => {
@@ -645,7 +612,7 @@ describe("Meetings API", () => {
         },
       ],
       meetingLink: "https://meet.google.com/legacy-shared",
-      attachments: [],
+      additionalPics: [],
       createdAt: now,
       updatedAt: now,
     });
@@ -691,6 +658,7 @@ describe("Meetings API", () => {
     });
     expect(stored).not.toHaveProperty("visibility");
     expect(stored).not.toHaveProperty("auditHistory");
+    expect(stored).not.toHaveProperty("additionalPics");
   });
 
   it("does not treat a mismatched legacy organizerId as active ownership", async () => {
@@ -705,7 +673,6 @@ describe("Meetings API", () => {
       participantIds: [],
       externalParticipants: [],
       meetingLink: null,
-      attachments: [],
       createdAt: now,
       updatedAt: now,
     });
@@ -904,77 +871,21 @@ describe("Meetings API", () => {
     expect(response.body.data.meeting).not.toHaveProperty("guestDescription");
   });
 
-  it("rejects a disallowed attachment type before upload", async () => {
-    const response = await request(app)
+  it("no longer exposes meeting attachment routes", async () => {
+    const upload = await request(app)
       .post(`/api/meetings/${meetingId}/attachments`)
       .set("Cookie", `rams_access_token=${creatorToken}`)
-      .set("Content-Type", "text/plain")
-      .set("X-Original-Filename", "notes.txt")
-      .send("not allowed");
-
-    expect(response.status).toBe(415);
-  });
-
-  it("rejects an upload once the meeting already has 10 attachments", async () => {
-    const fullId = await seedMeetingWithAttachments(MAX_MEETING_ATTACHMENTS);
-
-    const response = await request(app)
-      .post(`/api/meetings/${fullId}/attachments`)
-      .set("Cookie", `rams_access_token=${creatorToken}`)
       .set("Content-Type", "application/pdf")
-      .set("X-Original-Filename", "extra.pdf")
-      .send(Buffer.from("%PDF-1.4 attachment cap test"));
+      .set("X-Original-Filename", "notes.pdf")
+      .send(Buffer.from("%PDF-1.4 removed feature"));
 
-    expect(response.status).toBe(400);
-    expect(response.body.message).toBe(
-      "A meeting can have at most 10 attachments",
-    );
+    expect(upload.status).toBe(404);
 
-    const stored = await getMeetingsCollection().findOne({
-      _id: new ObjectId(fullId),
-    });
-    expect(stored?.attachments).toHaveLength(MAX_MEETING_ATTACHMENTS);
-  });
+    const remove = await request(app)
+      .delete(`/api/meetings/${meetingId}/attachments/legacy-id`)
+      .set("Cookie", `rams_access_token=${creatorToken}`);
 
-  it("enforces the attachment cap atomically under concurrent inserts", async () => {
-    const nearFullId = await seedMeetingWithAttachments(
-      MAX_MEETING_ATTACHMENTS - 1,
-    );
-    const attempts = 5;
-
-    const results = await Promise.all(
-      Array.from({ length: attempts }, (_, index) =>
-        addMeetingAttachment(
-          nearFullId,
-          {
-            ...buildSeedAttachment(index, Date.now()),
-            id: `race-${index}`,
-            publicId: `rams-platform/meetings/race-${index}`,
-          },
-          MAX_MEETING_ATTACHMENTS,
-        ),
-      ),
-    );
-
-    expect(results.filter((result) => result.status === "ok")).toHaveLength(1);
-    expect(
-      results.filter((result) => result.status === "limit_reached"),
-    ).toHaveLength(attempts - 1);
-
-    const stored = await getMeetingsCollection().findOne({
-      _id: new ObjectId(nearFullId),
-    });
-    expect(stored?.attachments).toHaveLength(MAX_MEETING_ATTACHMENTS);
-  });
-
-  it("reports not_found when adding an attachment to a missing meeting", async () => {
-    const result = await addMeetingAttachment(
-      new ObjectId().toHexString(),
-      buildSeedAttachment(0, Date.now()),
-      MAX_MEETING_ATTACHMENTS,
-    );
-
-    expect(result.status).toBe("not_found");
+    expect(remove.status).toBe(404);
   });
 
   it("exposes a participant directory only to staff", async () => {
@@ -1205,7 +1116,6 @@ describe("Meetings API", () => {
       createdBy: new ObjectId(TEST_DOSEN_USER_ID),
       participantIds: [new ObjectId(TEST_ADMIN_USER_ID)],
       meetingLink: "https://meet.google.com/legacy-no-mode",
-      attachments: [],
       createdAt: now,
       updatedAt: now,
     });

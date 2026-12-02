@@ -9,6 +9,7 @@ import {
   createDosen,
   deleteDosen,
   findAllDosen,
+  findDosenByEmail,
   findDosenByEmployeeId,
   findDosenById,
   findDosenConflict,
@@ -17,8 +18,10 @@ import {
 import {
   deactivateUser,
   deleteUser,
+  findUserByEmailAddress,
   findUserById,
   setUserActive,
+  updateUserEmail,
 } from "../users/user.repository.js";
 import { createDosenUser } from "../users/user.service.js";
 import { getPublicationsCollection } from "../publications/publication.repository.js";
@@ -404,12 +407,107 @@ export async function updateDosenController(req: Request, res: Response) {
 
     const input = updateDosenSchema.parse(req.body);
 
-    const dosen = await updateDosen(id, {
-      ...input,
-      publicationIds: await resolvePublicationIds(input.publicationIds),
-    });
+    const existing = await findDosenById(id);
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: "Dosen not found",
+      });
+    }
+
+    // Resolve associations before touching the linked auth account so an
+    // invalid publication reference can never leave the two emails drifted.
+    const publicationIds = await resolvePublicationIds(input.publicationIds);
+
+    const requestedEmail = input.email?.trim().toLowerCase();
+    let emailSync: { userId: ObjectId; previousEmail: string } | null = null;
+
+    if (requestedEmail !== undefined) {
+      // Another account must never own the address we are about to assign.
+      const emailOwner = await findUserByEmailAddress(
+        requestedEmail,
+        existing.userId,
+      );
+      if (emailOwner) {
+        return res.status(409).json({
+          success: false,
+          message: "Email is already registered to another user account",
+          code: "EMAIL_IN_USE",
+        });
+      }
+
+      const profileOwner = await findDosenByEmail(requestedEmail, existing._id);
+      if (profileOwner) {
+        return res.status(409).json({
+          success: false,
+          message: "A dosen with this email already exists",
+          code: "DOSEN_EMAIL_IN_USE",
+        });
+      }
+
+      // Mirror the profile email onto the login account. A missing linked user
+      // (legacy or orphaned userId) is not an error: the profile is still
+      // updated on its own.
+      const linkedUser = existing.userId
+        ? await findUserById(existing.userId.toString())
+        : null;
+      if (
+        linkedUser?._id &&
+        linkedUser.email.trim().toLowerCase() !== requestedEmail
+      ) {
+        emailSync = {
+          userId: linkedUser._id,
+          previousEmail: linkedUser.email,
+        };
+        try {
+          const synced = await updateUserEmail(linkedUser._id, requestedEmail);
+          if (!synced) emailSync = null;
+        } catch (error: any) {
+          // The unique email index is the final guard against a concurrent
+          // admin assigning the same address to two accounts.
+          if (error?.code === 11000) {
+            emailSync = null;
+            return res.status(409).json({
+              success: false,
+              message: "Email is already registered to another user account",
+              code: "EMAIL_IN_USE",
+            });
+          }
+          throw error;
+        }
+      }
+    }
+
+    const rollbackEmailSync = async () => {
+      if (!emailSync) return;
+      try {
+        await updateUserEmail(emailSync.userId, emailSync.previousEmail);
+      } catch (rollbackError) {
+        console.error("Failed to roll back user email after dosen update", {
+          error:
+            rollbackError instanceof Error
+              ? rollbackError.message
+              : "unknown error",
+        });
+      }
+    };
+
+    const { email: _email, ...rest } = input;
+
+    let dosen;
+    try {
+      dosen = await updateDosen(id, {
+        ...rest,
+        ...(requestedEmail !== undefined ? { email: requestedEmail } : {}),
+        publicationIds,
+      });
+    } catch (error) {
+      await rollbackEmailSync();
+      throw error;
+    }
 
     if (!dosen) {
+      await rollbackEmailSync();
       return res.status(404).json({
         success: false,
         message: "Dosen not found",

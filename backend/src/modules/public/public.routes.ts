@@ -25,10 +25,6 @@ import {
   getPublicPublicServiceListController,
   getPublicServiceProjectListPublicController,
 } from "../public-service/public-service.controller.js";
-import {
-  getPublicExpertListController,
-  getPublicExpertByIdController,
-} from "../experts/expert.controller.js";
 import { getPublicHomepageVideosController } from "../videos/video.controller.js";
 import { createRateLimiter } from "../../middlewares/rate-limit.middleware.js";
 import { SECURITY_LIMITS } from "../../config/security.js";
@@ -55,9 +51,7 @@ router.get("/projects/:slug", getPublicProjectController);
 // ========================================
 
 router.get("/partners/university", getPublicUniversityPartnersController);
-
 router.get("/partners/industrial", getPublicIndustrialPartnersController);
-
 router.get("/partners/homepage", getPublicHomepagePartnersController);
 
 router.get("/research/:slug", getPublicResearchAreaBySlugController);
@@ -86,10 +80,6 @@ router.get(
   "/public-service-projects",
   getPublicServiceProjectListPublicController,
 );
-
-router.get("/experts", getPublicExpertListController);
-
-router.get("/experts/:id", getPublicExpertByIdController);
 
 router.get("/homepage-videos", getPublicHomepageVideosController);
 

@@ -1,18 +1,13 @@
 import type { Request, Response } from "express";
 import { ZodError } from "zod";
 import { HttpError } from "../../middlewares/error.middleware.js";
-import { normalizeAttachmentFilename } from "../../lib/cloudinary.js";
 import {
   cancelMeetingSchema,
   conflictCheckSchema,
   createMeetingSchema,
-  MEETING_ATTACHMENT_EXTENSION,
-  MEETING_ATTACHMENT_MIME_TYPES,
-  MAX_MEETING_ATTACHMENT_BYTES,
   updateMeetingSchema,
 } from "./meeting.schema.js";
 import {
-  addAttachment,
   cancelMeeting,
   checkConflicts,
   createMeeting,
@@ -21,7 +16,6 @@ import {
   getMeeting,
   getMeetingCalendar,
   getMeetings,
-  removeAttachment,
   updateMeeting,
 } from "./meeting.service.js";
 
@@ -166,62 +160,5 @@ export async function checkConflictsController(req: Request, res: Response) {
     return res.json({ success: true, data: conflicts });
   } catch (error) {
     return fail(res, error, "Failed to check meeting conflicts");
-  }
-}
-
-export async function uploadAttachmentController(req: Request, res: Response) {
-  try {
-    const id = req.params.id as string;
-    const contentType = (req.headers["content-type"] ?? "")
-      .split(";", 1)[0]
-      .trim()
-      .toLowerCase();
-    const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-
-    if (!MEETING_ATTACHMENT_MIME_TYPES.has(contentType)) {
-      throw new HttpError(
-        415,
-        "Only PDF, PowerPoint, and Word documents are supported",
-      );
-    }
-    if (!buffer.length || buffer.length > MAX_MEETING_ATTACHMENT_BYTES) {
-      throw new HttpError(413, "File must be between 1 byte and 20 MB");
-    }
-
-    const headerValue = req.headers["x-original-filename"];
-    const rawFilename =
-      typeof headerValue === "string" && headerValue.trim()
-        ? headerValue
-        : `attachment-${Date.now()}`;
-    const filename = normalizeAttachmentFilename(rawFilename);
-    if (!MEETING_ATTACHMENT_EXTENSION.test(filename)) {
-      throw new HttpError(
-        400,
-        "Filename must end with .pdf, .ppt, .pptx, .doc, or .docx",
-      );
-    }
-
-    const meeting = await addAttachment(id, req.user!, {
-      buffer,
-      mimeType: contentType,
-      originalFilename: filename,
-      size: buffer.length,
-    });
-    return res.status(201).json({ success: true, data: meeting });
-  } catch (error) {
-    return fail(res, error, "Failed to upload attachment");
-  }
-}
-
-export async function deleteAttachmentController(req: Request, res: Response) {
-  try {
-    const meeting = await removeAttachment(
-      req.params.id as string,
-      req.params.attachmentId as string,
-      req.user!,
-    );
-    return res.json({ success: true, data: meeting });
-  } catch (error) {
-    return fail(res, error, "Failed to remove attachment");
   }
 }

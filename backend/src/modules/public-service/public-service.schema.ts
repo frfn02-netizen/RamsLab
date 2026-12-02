@@ -15,11 +15,6 @@ const optionalBilingualTextSchema = z.object({
   id: z.string().trim().max(500).default(""),
 });
 
-const peopleRefSchema = z.object({
-  kind: z.enum(["DOSEN", "STUDENT", "ALUMNI"]),
-  id: z.string().regex(/^[a-f\d]{24}$/i, "Invalid People ID"),
-});
-
 const itemIdSchema = z
   .string()
   .trim()
@@ -41,23 +36,6 @@ const serviceJobSchema = z.object({
   description: emptyableBilingualTextSchema.optional(),
   order: z.number().int().min(0).max(100000).default(0),
   published: z.boolean().default(true),
-});
-
-const expertFields = {
-  peopleRef: peopleRefSchema,
-  displayName: z.string().trim().min(1).max(250).optional(),
-  expertise: emptyableBilingualTextSchema.optional(),
-  order: z.number().int().min(0).max(100000).default(0),
-  published: z.boolean().default(false),
-};
-
-export const createPublicServiceExpertSchema = z.object(expertFields);
-export const updatePublicServiceExpertSchema = z.object({
-  peopleRef: expertFields.peopleRef.optional(),
-  displayName: expertFields.displayName.optional(),
-  expertise: expertFields.expertise,
-  order: expertFields.order.optional(),
-  published: z.boolean().optional(),
 });
 
 const serviceFields = {
@@ -87,12 +65,6 @@ export const updatePublicServiceSchema = z.object({
   published: z.boolean().optional(),
 });
 
-export type CreatePublicServiceExpertInput = z.infer<
-  typeof createPublicServiceExpertSchema
->;
-export type UpdatePublicServiceExpertInput = z.infer<
-  typeof updatePublicServiceExpertSchema
->;
 export type CreatePublicServiceInput = z.infer<
   typeof createPublicServiceSchema
 >;

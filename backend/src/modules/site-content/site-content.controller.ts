@@ -45,7 +45,6 @@ const defaultSiteContentByKey: Partial<
       },
     },
     services: { title: { en: "Our Services", id: "Layanan Kami" } },
-    experts: { title: { en: "Our Experts", id: "Para Ahli Kami" } },
   },
 };
 

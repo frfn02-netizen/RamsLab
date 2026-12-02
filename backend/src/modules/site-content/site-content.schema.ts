@@ -1,8 +1,16 @@
 import { z } from "zod";
+import { isSafeSiteImageUrl } from "../../lib/url-security.js";
 
 const text = z.string().trim().min(1).max(5000);
 const contentImageSchema = z.object({
-  url: z.string().url().max(1000),
+  url: z
+    .string()
+    .trim()
+    .max(1000)
+    .refine(
+      isSafeSiteImageUrl,
+      "Image URL must use HTTPS or a local /assets/ path",
+    ),
   publicId: z.string().trim().max(500).optional(),
   position: z
     .object({
@@ -152,9 +160,6 @@ export const publicServiceContentSchema = z.object({
     description: bilingualTextSchema,
   }),
   services: z.object({
-    title: bilingualTextSchema,
-  }),
-  experts: z.object({
     title: bilingualTextSchema,
   }),
 });

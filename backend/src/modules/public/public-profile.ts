@@ -3,6 +3,7 @@ import type { Request } from "express";
 import type { Alumni } from "../alumni/alumni.types.js";
 import type { Dosen } from "../dosen/dosen.types.js";
 import type { Student } from "../students/student.types.js";
+import { env } from "../../config/env.js";
 
 function isLocalHost(hostname: string) {
   return (
@@ -11,10 +12,7 @@ function isLocalHost(hostname: string) {
 }
 
 export function getPublicApiOrigin(req: Request) {
-  const configuredOrigin = process.env.PUBLIC_API_URL?.trim().replace(
-    /\/$/,
-    "",
-  );
+  const configuredOrigin = env.PUBLIC_API_URL?.trim().replace(/\/$/, "");
   const forwardedProtocol = req.get("x-forwarded-proto")?.split(",")[0]?.trim();
   const requestHost = req.get("host");
   const requestOrigin = requestHost

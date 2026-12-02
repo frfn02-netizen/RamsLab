@@ -25,7 +25,7 @@ const publication = {
   year: 2026,
   journal: "Vitest Journal",
   doi: "10.5555/vitest-publication-primary",
-  pdfUrl: "https://example.org/vitest-publication.pdf",
+  pdfUrl: "https://res.cloudinary.com/demo/raw/upload/vitest-publication.pdf",
   topics: ["Hydrodynamics", "Marine Systems"],
   methods: ["CFD", "Numerical Simulation"],
 };

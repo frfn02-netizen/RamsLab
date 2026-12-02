@@ -17,7 +17,10 @@ import {
 } from "./publication.repository.js";
 import { findUserById } from "../users/user.repository.js";
 import type { Publication } from "./publication.types.js";
-import { safeHttpUrl } from "../../lib/url-security.js";
+import {
+  isAllowedPublicationPdfUrl,
+  safeHttpUrl,
+} from "../../lib/url-security.js";
 import {
   normalizePdfFilename,
   removePublicationPdf,
@@ -464,8 +467,8 @@ export async function getPublicPublicationPdfController(
 
   try {
     const publication = await findPublicationById(id);
-    const pdfUrl = publication ? safeHttpUrl(publication.pdfUrl) : null;
-    if (!publication || !pdfUrl)
+    const pdfUrl = publication?.pdfUrl ?? null;
+    if (!publication || !pdfUrl || !isAllowedPublicationPdfUrl(pdfUrl))
       return res
         .status(404)
         .json({ success: false, message: "Publication PDF not found" });

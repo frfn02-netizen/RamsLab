@@ -323,9 +323,6 @@ export const contentByKey = {
     services: {
       title: text("Our Services", "Layanan Kami"),
     },
-    experts: {
-      title: text("Our Experts", "Para Ahli Kami"),
-    },
   }),
 };
 

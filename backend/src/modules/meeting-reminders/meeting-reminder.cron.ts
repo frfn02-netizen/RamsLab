@@ -1,15 +1,20 @@
+import crypto from "node:crypto";
 import type { Request, Response } from "express";
 
 import { env } from "../../config/env.js";
 import { readMeetingReminderConfig } from "../../config/meeting-reminders.js";
 import { runMeetingReminderCycle } from "./meeting-reminder.service.js";
 
-function validCronAuthorization(request: Request) {
+export function validCronAuthorization(request: Request) {
   const secret = env.CRON_SECRET?.trim();
   const authorization = request.get("authorization");
-  return Boolean(
-    secret && authorization && authorization === `Bearer ${secret}`,
-  );
+  if (!secret || !authorization) return false;
+
+  const expected = Buffer.from(`Bearer ${secret}`);
+  const provided = Buffer.from(authorization);
+  if (provided.length !== expected.length) return false;
+
+  return crypto.timingSafeEqual(provided, expected);
 }
 
 export async function runMeetingReminderCron() {

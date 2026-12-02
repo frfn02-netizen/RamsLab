@@ -1,18 +1,16 @@
-import { Router, raw } from "express";
+import { Router } from "express";
 import { authenticate } from "../../middlewares/auth.middlewares.js";
 import { requireRole } from "../../middlewares/role.middlewares.js";
 import {
   checkConflictsController,
   cancelMeetingController,
   createMeetingController,
-  deleteAttachmentController,
   deleteMeetingController,
   getMeetingController,
   getMeetingAgendaController,
   getMeetingCalendarController,
   getMeetingListController,
   updateMeetingController,
-  uploadAttachmentController,
 } from "./meeting.controller.js";
 
 const router = Router();
@@ -35,16 +33,5 @@ router.post("/", meetingMutator, createMeetingController);
 router.patch("/:id", meetingMutator, updateMeetingController);
 router.post("/:id/cancel", meetingMutator, cancelMeetingController);
 router.delete("/:id", meetingMutator, deleteMeetingController);
-router.post(
-  "/:id/attachments",
-  meetingMutator,
-  raw({ type: "*/*", limit: "20mb" }),
-  uploadAttachmentController,
-);
-router.delete(
-  "/:id/attachments/:attachmentId",
-  meetingMutator,
-  deleteAttachmentController,
-);
 
 export default router;

@@ -104,7 +104,6 @@ function meetingDocument(overrides: Partial<Meeting> = {}): Meeting {
     ],
     meetingLink: "https://meet.example.com/reminder",
     guestInvitations: [],
-    attachments: [],
     createdAt: NOW,
     updatedAt: NOW,
     ...overrides,

@@ -12,16 +12,6 @@ export const MEETING_STATUSES = [
 ] as const;
 export type MeetingStatus = (typeof MEETING_STATUSES)[number];
 
-export interface MeetingAttachment {
-  id: string;
-  url: string;
-  publicId: string;
-  filename: string;
-  mimeType: string;
-  size: number;
-  uploadedAt: Date;
-}
-
 export interface ExternalParticipant {
   id?: string;
   fullName: string;
@@ -61,7 +51,6 @@ export interface Meeting {
   cancelledBy?: ObjectId;
   cancellationReason?: string;
   guestInvitations?: MeetingGuestInvitation[];
-  attachments: MeetingAttachment[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -71,15 +60,6 @@ export interface MeetingUserSummary {
   displayName?: string;
   email: string;
   role: UserRole;
-}
-
-export interface MeetingAttachmentResponse {
-  id: string;
-  url: string;
-  filename: string;
-  mimeType: string;
-  size: number;
-  uploadedAt: string;
 }
 
 export interface MeetingResponse {
@@ -96,7 +76,6 @@ export interface MeetingResponse {
   picIds?: string[];
   pics?: MeetingUserSummary[];
   primaryPic?: MeetingUserSummary;
-  additionalPics?: MeetingUserSummary[];
   participants: MeetingUserSummary[];
   participantIds: string[];
   meetingLink: string | null;
@@ -105,7 +84,6 @@ export interface MeetingResponse {
   cancelledAt: string | null;
   cancelledBy: string | null;
   cancellationReason: string | null;
-  attachments: MeetingAttachmentResponse[];
   createdAt: string;
   updatedAt: string;
   canEdit: boolean;
@@ -133,7 +111,6 @@ export interface MeetingCalendarResponse {
   mode?: MeetingMode | null;
   location?: string | null;
   primaryPicName?: string;
-  additionalPicNames?: string[];
   involvesHighlightedUser?: boolean;
 }
 

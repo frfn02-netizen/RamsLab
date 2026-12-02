@@ -3,7 +3,6 @@ import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const meetingService = vi.hoisted(() => ({
-  addAttachment: vi.fn(),
   cancelMeeting: vi.fn(),
   checkConflicts: vi.fn(),
   createMeeting: vi.fn(),
@@ -12,7 +11,6 @@ const meetingService = vi.hoisted(() => ({
   getMeeting: vi.fn(),
   getMeetingCalendar: vi.fn(),
   getMeetings: vi.fn(),
-  removeAttachment: vi.fn(),
   updateMeeting: vi.fn(),
 }));
 

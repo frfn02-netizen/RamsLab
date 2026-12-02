@@ -5,25 +5,6 @@ export interface BilingualText {
   id: string;
 }
 
-export type PeopleRefKind = "DOSEN" | "STUDENT" | "ALUMNI";
-
-export interface PeopleRef {
-  kind: PeopleRefKind;
-  id: ObjectId;
-}
-
-export interface PublicServiceExpert {
-  _id?: ObjectId;
-  peopleRef?: PeopleRef;
-  displayName?: string;
-  expertise?: BilingualText;
-  order: number;
-  published: boolean;
-  createdAt: Date;
-  updatedAt: Date;
-  updatedBy?: ObjectId;
-}
-
 export interface PublicServiceCompany {
   id: string;
   name: string;

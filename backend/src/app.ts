@@ -22,7 +22,6 @@ import studentRoutes from "./modules/students/student.routes.js";
 import eventRoutes from "./modules/events/event.routes.js";
 import meetingRoutes from "./modules/meetings/meeting.routes.js";
 import publicServiceRoutes from "./modules/public-service/public-service.routes.js";
-import expertRoutes from "./modules/experts/expert.routes.js";
 import { meetingReminderCronController } from "./modules/meeting-reminders/meeting-reminder.cron.js";
 import videoRoutes from "./modules/videos/video.routes.js";
 import { authenticate } from "./middlewares/auth.middlewares.js";
@@ -138,7 +137,6 @@ app.get("/api/cron/meeting-reminders", meetingReminderCronController);
 app.post("/api/cron/meeting-reminders", meetingReminderCronController);
 app.use("/api/admin/public-service", publicServiceRoutes);
 app.use("/api/admin/videos", videoRoutes);
-app.use("/api/experts", expertRoutes);
 
 app.get(
   "/api/admin/health",
@@ -194,6 +192,13 @@ app.get("/api/health", (_req, res) => {
     success: true,
     message: "RAMS API is running",
     timestamp: new Date().toISOString(),
+  });
+});
+
+app.get("/api/test", (_req, res) => {
+  return res.json({
+    success: true,
+    message: "Test endpoint is working",
   });
 });
 

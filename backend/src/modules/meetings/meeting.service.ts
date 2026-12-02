@@ -1,11 +1,6 @@
-import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { HttpError } from "../../middlewares/error.middleware.js";
 import { SECURITY_LIMITS } from "../../config/security.js";
-import {
-  removeMeetingAttachment as removeCloudinaryAttachment,
-  uploadMeetingAttachment,
-} from "../../lib/cloudinary.js";
 import { isSafeHttpUrl } from "../../lib/url-security.js";
 import { meetingInvolvesHighlightedUser } from "../../config/meeting-highlight.js";
 import {
@@ -15,7 +10,6 @@ import {
 import type { JwtPayload } from "../auth/auth.types.js";
 import type { UserDirectoryEntry } from "../users/user.types.js";
 import {
-  addMeetingAttachment,
   cancelMeeting as cancelMeetingRecord,
   createMeeting as createMeetingRecord,
   deleteMeeting as deleteMeetingRecord,
@@ -24,11 +18,9 @@ import {
   findMeetingsForCalendar,
   findMeetingsForUser,
   findOverlappingMeetings,
-  removeMeetingAttachment as removeMeetingAttachmentRecord,
   toObjectId,
   updateMeeting as updateMeetingRecord,
 } from "./meeting.repository.js";
-import { MAX_MEETING_ATTACHMENTS } from "./meeting.schema.js";
 import type {
   CancelMeetingInput,
   ConflictCheckInput,
@@ -270,10 +262,6 @@ function serialize(
   const primaryPic = meeting.primaryPicId
     ? users.get(meeting.primaryPicId.toString())
     : undefined;
-  const additionalPics = (meeting.picIds ?? [])
-    .filter((id) => id.toString() !== meeting.primaryPicId?.toString())
-    .map((id) => users.get(id.toString()))
-    .filter((value): value is MeetingUserSummary => Boolean(value));
   return {
     _id: meeting._id?.toString() ?? "",
     title: meeting.title,
@@ -290,7 +278,6 @@ function serialize(
       .map((id) => users.get(id.toString()))
       .filter((value): value is MeetingUserSummary => Boolean(value)),
     ...(primaryPic ? { primaryPic } : {}),
-    ...(additionalPics.length > 0 ? { additionalPics } : {}),
     participants: (meeting.participantIds ?? [])
       .map((id) => users.get(id.toString()))
       .filter((value): value is MeetingUserSummary => Boolean(value)),
@@ -301,14 +288,6 @@ function serialize(
     cancelledAt: meeting.cancelledAt?.toISOString() ?? null,
     cancelledBy: meeting.cancelledBy?.toString() ?? null,
     cancellationReason: meeting.cancellationReason ?? null,
-    attachments: (meeting.attachments ?? []).map((attachment) => ({
-      id: attachment.id,
-      url: attachment.url,
-      filename: attachment.filename,
-      mimeType: attachment.mimeType,
-      size: attachment.size,
-      uploadedAt: attachment.uploadedAt.toISOString(),
-    })),
     createdAt: meeting.createdAt.toISOString(),
     updatedAt: meeting.updatedAt.toISOString(),
     canEdit,
@@ -351,10 +330,6 @@ function serializeCalendar(
   const primaryPic = meeting.primaryPicId
     ? users.get(meeting.primaryPicId.toString())
     : undefined;
-  const additionalPicNames = (meeting.picIds ?? [])
-    .filter((id) => id.toString() !== meeting.primaryPicId?.toString())
-    .map((id) => users.get(id.toString())?.displayName)
-    .filter((value): value is string => Boolean(value));
 
   return {
     _id: meeting._id?.toString() ?? "",
@@ -371,7 +346,6 @@ function serializeCalendar(
     ...(primaryPic?.displayName
       ? { primaryPicName: primaryPic.displayName }
       : {}),
-    ...(additionalPicNames.length > 0 ? { additionalPicNames } : {}),
   };
 }
 
@@ -401,16 +375,6 @@ function canDeleteMeeting(meeting: Meeting, actor: JwtPayload) {
     canManageOwnMeeting(actor) &&
     (actor.role === "ADMIN" || meeting.createdBy?.toString() === actor.userId)
   );
-}
-
-function assertCanModify(meeting: Meeting, actor: JwtPayload) {
-  if (
-    (actor.role === "ADMIN" || actor.role === "DOSEN") &&
-    (actor.role === "ADMIN" || meeting.createdBy?.toString() === actor.userId)
-  ) {
-    return;
-  }
-  throw new HttpError(403, "You cannot change this meeting");
 }
 
 function assertCanEdit(meeting: Meeting, actor: JwtPayload) {
@@ -856,106 +820,6 @@ export async function deleteMeeting(id: string, actor: JwtPayload) {
 
   const deleted = await deleteMeetingRecord(id);
   if (!deleted) throw new HttpError(404, "Meeting not found");
-  await Promise.all(
-    (existing.attachments ?? []).map((attachment) =>
-      removeCloudinaryAttachment(attachment.publicId).catch((error) => {
-        console.error(
-          `[meetings] Failed to delete Cloudinary attachment ${attachment.publicId}`,
-          error,
-        );
-      }),
-    ),
-  );
-}
-
-export async function addAttachment(
-  id: string,
-  actor: JwtPayload,
-  file: {
-    buffer: Buffer;
-    mimeType: string;
-    originalFilename: string;
-    size: number;
-  },
-) {
-  const meeting = await findMeetingById(id);
-  if (!meeting) throw new HttpError(404, "Meeting not found");
-  assertCanModify(meeting, actor);
-
-  if ((meeting.attachments ?? []).length >= MAX_MEETING_ATTACHMENTS) {
-    throw new HttpError(400, "A meeting can have at most 10 attachments");
-  }
-
-  const uploaded = await uploadMeetingAttachment(
-    file.buffer,
-    file.originalFilename,
-  );
-
-  const attachmentId = randomUUID();
-  const uploadedAt = new Date();
-
-  const result = await addMeetingAttachment(
-    id,
-    {
-      id: attachmentId,
-      url: uploaded.url,
-      publicId: uploaded.publicId,
-      filename: uploaded.filename,
-      mimeType: file.mimeType,
-      size: file.size,
-      uploadedAt,
-    },
-    MAX_MEETING_ATTACHMENTS,
-  );
-
-  if (result.status !== "ok") {
-    await removeCloudinaryAttachment(uploaded.publicId).catch((error) => {
-      console.error(
-        `[meetings] Failed to clean up orphaned Cloudinary attachment ${uploaded.publicId}`,
-        error,
-      );
-    });
-    if (result.status === "limit_reached") {
-      throw new HttpError(400, "A meeting can have at most 10 attachments");
-    }
-    throw new HttpError(404, "Meeting not found");
-  }
-
-  const [response] = await hydrate([result.meeting], actor);
-  return response;
-}
-
-export async function removeAttachment(
-  id: string,
-  attachmentId: string,
-  actor: JwtPayload,
-) {
-  const meeting = await findMeetingById(id);
-  if (!meeting) throw new HttpError(404, "Meeting not found");
-  assertCanModify(meeting, actor);
-
-  const expectedRemoved = (meeting.attachments ?? []).find(
-    (attachment) => attachment.id === attachmentId,
-  );
-  if (!expectedRemoved) throw new HttpError(404, "Attachment not found");
-
-  const { meeting: updated, removed } = await removeMeetingAttachmentRecord(
-    id,
-    attachmentId,
-  );
-  if (!removed) throw new HttpError(404, "Attachment not found");
-  if (removed.publicId) {
-    await removeCloudinaryAttachment(removed.publicId).catch((error) => {
-      console.error(
-        `[meetings] Failed to delete Cloudinary attachment ${removed.publicId}`,
-        error,
-      );
-    });
-  }
-  if (!updated) throw new HttpError(404, "Meeting not found");
-
-  const [response] = await hydrate([updated], actor);
-  return response;
 }
 
 export async function checkConflicts(

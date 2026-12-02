@@ -17,6 +17,10 @@
     "seed:development": "tsx src/scripts/seed-development.ts",
     "seed:demo-data": "tsx src/scripts/seed-demo-data.ts",
     "seed:undergraduate-students": "tsx src/scripts/seed-undergraduate-students.ts",
+    "seed:dummy-participants": "tsx src/scripts/seed-dummy-participants.ts",
+    "seed:dummy-participants:clean": "tsx src/scripts/seed-dummy-participants.ts --clean",
+    "seed:dummy-meetings": "tsx src/scripts/seed-dummy-meetings.ts",
+    "seed:dummy-meetings:clean": "tsx src/scripts/seed-dummy-meetings.ts --clean",
     "migrate:remove-student-role": "tsx src/scripts/remove-student-role.ts"
   },
   "keywords": [],

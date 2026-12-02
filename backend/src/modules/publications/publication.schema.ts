@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isSafeHttpUrl } from "../../lib/url-security.js";
+import { isAllowedPublicationPdfUrl } from "../../lib/url-security.js";
 
 const currentYear = new Date().getFullYear();
 const publicationYear = z
@@ -46,7 +46,10 @@ export const createPublicationSchema = z.object({
     .string()
     .trim()
     .url("PDF URL must be a valid URL")
-    .refine(isSafeHttpUrl, "PDF URL must use HTTP or HTTPS")
+    .refine(
+      isAllowedPublicationPdfUrl,
+      "PDF URL must use an approved HTTPS asset host",
+    )
     .max(1000)
     .nullable()
     .optional()
