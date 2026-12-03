@@ -52,6 +52,8 @@ export async function getUserDirectoryController(_req: Request, res: Response) {
           user.displayName?.trim() || user.email.split("@", 1)[0] || user.email,
         email: user.email,
         role: user.role,
+        ...(user.nip ? { nip: user.nip } : {}),
+        ...(user.nidn ? { nidn: user.nidn } : {}),
       })),
     });
   } catch {

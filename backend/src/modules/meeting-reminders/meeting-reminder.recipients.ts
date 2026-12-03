@@ -10,7 +10,11 @@ import type { MeetingReminderRecipient } from "./meeting-reminder.types.js";
 
 type ReminderMeeting = Pick<
   Meeting,
-  "_id" | "createdBy" | "participantIds" | "additionalReminderEmails"
+  | "_id"
+  | "createdBy"
+  | "participantIds"
+  | "manualInternalParticipants"
+  | "additionalReminderEmails"
 >;
 type EligibleRole = "ADMIN" | "DOSEN";
 
@@ -84,7 +88,11 @@ export async function resolveMeetingReminderRecipients(
   const seen = new Set(
     recipients.map((recipient) => recipient.email.trim().toLowerCase()),
   );
-  for (const candidate of meeting.additionalReminderEmails ?? []) {
+  const emailOnlyCandidates = [
+    ...(meeting.manualInternalParticipants ?? []),
+    ...(meeting.additionalReminderEmails ?? []),
+  ];
+  for (const candidate of emailOnlyCandidates) {
     const email = candidate.trim().toLowerCase();
     if (!email || seen.has(email) || !EMAIL_PATTERN.test(email)) continue;
     seen.add(email);
@@ -107,9 +115,10 @@ export async function resolveEligibleReminderRecipient(
 ): Promise<MeetingReminderRecipient | null> {
   if (userId.startsWith(EXTRA_RECIPIENT_PREFIX)) {
     const email = userId.slice(EXTRA_RECIPIENT_PREFIX.length);
-    const stillListed = (meeting.additionalReminderEmails ?? []).some(
-      (candidate) => candidate.trim().toLowerCase() === email,
-    );
+    const stillListed = [
+      ...(meeting.manualInternalParticipants ?? []),
+      ...(meeting.additionalReminderEmails ?? []),
+    ].some((candidate) => candidate.trim().toLowerCase() === email);
     if (!stillListed || !EMAIL_PATTERN.test(email)) return null;
     return {
       userId,

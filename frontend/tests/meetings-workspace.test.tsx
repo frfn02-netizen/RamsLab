@@ -182,9 +182,9 @@ describe("meetings workspace shell", () => {
       ),
     ).toBeInTheDocument();
 
-    expect(new Set(navLinks().map((anchor) => anchor.getAttribute("href")))).toEqual(
-      new Set(["/meetings"]),
-    );
+    expect(
+      new Set(navLinks().map((anchor) => anchor.getAttribute("href"))),
+    ).toEqual(new Set(["/meetings"]));
     expect(screen.getByRole("link", { name: /^Overview/ })).toHaveAttribute(
       "aria-current",
       "page",
@@ -484,7 +484,9 @@ describe("meetings workspace overview", () => {
     expect(
       screen.queryByRole("link", { name: "Open monthly calendar" }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "My Meetings" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "My Meetings" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: /View full calendar/ }),
     ).not.toBeInTheDocument();
@@ -495,9 +497,7 @@ describe("meetings workspace overview", () => {
 
     const calendar = await screen.findByLabelText("Month calendar");
     const layout = calendar.parentElement as HTMLElement;
-    expect(layout.className).toContain(
-      "lg:grid-cols-[minmax(0,1fr)_320px]",
-    );
+    expect(layout.className).toContain("lg:grid-cols-[minmax(0,1fr)_320px]");
     expect(layout.className).toContain("items-start");
 
     const highlights = await screen.findByRole("complementary", {
@@ -563,8 +563,12 @@ describe("meetings workspace overview", () => {
         within(highlights).getByText("First highlight"),
       ).toBeInTheDocument(),
     );
-    expect(within(highlights).getByText("Second highlight")).toBeInTheDocument();
-    expect(within(highlights).getByText("Upcoming meetings")).toBeInTheDocument();
+    expect(
+      within(highlights).getByText("Second highlight"),
+    ).toBeInTheDocument();
+    expect(
+      within(highlights).getByText("Upcoming meetings"),
+    ).toBeInTheDocument();
     expect(within(highlights).getAllByRole("listitem")).toHaveLength(2);
 
     const card = highlights.firstElementChild as HTMLElement;
@@ -574,7 +578,9 @@ describe("meetings workspace overview", () => {
     expect(card.querySelector(".bg-emerald-50\\/60")).toBeNull();
     expect(card.querySelector(".bg-indigo-50\\/60")).toBeNull();
 
-    expect(within(highlights).getByText("Offline · Room 4")).toBeInTheDocument();
+    expect(
+      within(highlights).getByText("Offline · Room 4"),
+    ).toBeInTheDocument();
     expect(within(highlights).getByText("Online")).toBeInTheDocument();
     expect(within(highlights).getAllByText("Scheduled")).toHaveLength(2);
 
@@ -602,10 +608,7 @@ describe("meetings workspace overview", () => {
     );
     expect(
       within(highlights).getByRole("link", { name: "Schedule for this day" }),
-    ).toHaveAttribute(
-      "href",
-      expect.stringMatching(/^\/meetings\/new\?date=/),
-    );
+    ).toHaveAttribute("href", expect.stringMatching(/^\/meetings\/new\?date=/));
   });
 
   it("keeps a compact summary beside the schedule heading", async () => {
@@ -829,7 +832,7 @@ describe("meeting calendar", () => {
     expect(
       screen.getByLabelText("Meeting mode not specified"),
     ).toBeInTheDocument();
-    expect(screen.getByText("Client not specified")).toBeInTheDocument();
+    expect(screen.getByText("Internal meeting")).toBeInTheDocument();
     expect(screen.queryByLabelText("Online meeting")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Offline meeting")).not.toBeInTheDocument();
     expect(
@@ -867,7 +870,7 @@ describe("meeting calendar", () => {
     expect(
       screen.queryByLabelText("Meeting mode not specified"),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("Client not specified")).toBeInTheDocument();
+    expect(screen.getByText("Internal meeting")).toBeInTheDocument();
   });
 
   it("shows a calendar error state when the agenda request fails", async () => {

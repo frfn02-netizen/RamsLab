@@ -34,6 +34,7 @@ export interface Meeting {
   primaryPic?: MeetingUserSummary;
   participants: MeetingUserSummary[];
   participantIds: string[];
+  manualInternalParticipants?: string[];
   meetingLink: string | null;
   additionalReminderEmails?: string[];
   status?: MeetingStatus;
@@ -95,7 +96,7 @@ export interface MeetingConflict {
 export interface MeetingInput {
   title: string;
   description: string;
-  clientName: string;
+  clientName: string | null;
   mode: MeetingMode;
   location: string | null;
   startAt: string;
@@ -103,6 +104,7 @@ export interface MeetingInput {
   primaryPicId: string;
   picIds: string[];
   participantIds: string[];
+  manualInternalParticipants?: string[];
   meetingLink: string | null;
   additionalReminderEmails?: string[];
 }
@@ -121,4 +123,6 @@ export interface UserDirectoryEntry {
   displayName?: string;
   email: string;
   role: UserRole;
+  nip?: string;
+  nidn?: string;
 }

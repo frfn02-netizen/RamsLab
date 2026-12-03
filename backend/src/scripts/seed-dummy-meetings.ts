@@ -179,7 +179,10 @@ function jakartaDate(day: number, time: string): Date {
   const [hour, minute] = time.split(":").map(Number);
   const iso = `${SEED_MONTH_DAY_PREFIX}-${String(day).padStart(2, "0")}T${String(
     hour,
-  ).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00${SEED_TIMEZONE_OFFSET}`;
+  ).padStart(
+    2,
+    "0",
+  )}:${String(minute).padStart(2, "0")}:00${SEED_TIMEZONE_OFFSET}`;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
     throw new Error(`Invalid dummy meeting date: ${iso}`);
@@ -231,9 +234,7 @@ async function loadSeedUsers(): Promise<SeedUser[]> {
     if (a.role !== b.role) {
       return a.role === USER_ROLES.DOSEN ? -1 : 1;
     }
-    return (a.displayName ?? a.email).localeCompare(
-      b.displayName ?? b.email,
-    );
+    return (a.displayName ?? a.email).localeCompare(b.displayName ?? b.email);
   });
 
   return seedUsers;
@@ -274,7 +275,9 @@ function buildMeetingDocument(
   const startAt = jakartaDate(definition.day, definition.start);
   const endAt = jakartaDate(definition.day, definition.end);
   if (endAt.getTime() <= startAt.getTime()) {
-    throw new Error(`Dummy meeting "${definition.subject}" ends before it starts`);
+    throw new Error(
+      `Dummy meeting "${definition.subject}" ends before it starts`,
+    );
   }
 
   // Run the fixture through the real API schema so the seed cannot drift from
@@ -290,8 +293,7 @@ function buildMeetingDocument(
     primaryPicId: primaryPic._id.toHexString(),
     picIds: pics.map((user) => user._id.toHexString()),
     participantIds: participants.map((user) => user._id.toHexString()),
-    meetingLink:
-      definition.mode === "ONLINE" ? definition.meetingLink : null,
+    meetingLink: definition.mode === "ONLINE" ? definition.meetingLink : null,
     additionalReminderEmails: [],
   });
 

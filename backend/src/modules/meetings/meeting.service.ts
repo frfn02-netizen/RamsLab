@@ -78,19 +78,29 @@ type MeetingDetailFields = {
   mode?: MeetingMode | null;
   location?: string | null;
   meetingLink?: string | null;
+  manualInternalParticipants?: string[];
   additionalReminderEmails?: string[];
 };
 
 function normalizeMeetingDetails<T extends MeetingDetailFields>(meeting: T): T {
-  const normalized = { ...meeting };
+  const normalized = { ...meeting } as T & MeetingDetailFields;
   if (typeof normalized.clientName === "string") {
-    normalized.clientName = normalized.clientName.trim();
+    normalized.clientName = normalized.clientName.trim() || null;
   }
   if (typeof normalized.location === "string") {
     normalized.location = normalized.location.trim() || null;
   }
   if (typeof normalized.meetingLink === "string") {
     normalized.meetingLink = normalized.meetingLink.trim() || null;
+  }
+  if (Array.isArray(normalized.manualInternalParticipants)) {
+    normalized.manualInternalParticipants = [
+      ...new Set(
+        normalized.manualInternalParticipants
+          .map((email) => email.trim().toLowerCase())
+          .filter(Boolean),
+      ),
+    ];
   }
   if (Array.isArray(normalized.additionalReminderEmails)) {
     normalized.additionalReminderEmails = [
@@ -144,6 +154,71 @@ function uniqueObjectIds(values: ObjectId[]): ObjectId[] {
     result.push(value);
   }
   return result;
+}
+
+/**
+ * Links manual participant emails to registered internal accounts when one
+ * exists. Unmatched emails are kept as free-form manual participants so the
+ * reminder pipeline can still reach them. This prevents the same person from
+ * existing twice (once as a user id and once as an email string).
+ */
+async function resolveManualInternalParticipants(options: {
+  emails: string[] | undefined;
+  participantIds: ObjectId[];
+  creatorId: ObjectId;
+}): Promise<{ participantIds: ObjectId[]; manualInternalParticipants: string[] }> {
+  const normalizedEmails = [
+    ...new Set(
+      (options.emails ?? [])
+        .map((email) => email.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  ];
+  if (normalizedEmails.length === 0) {
+    return {
+      participantIds: options.participantIds,
+      manualInternalParticipants: [],
+    };
+  }
+
+  const contacts = await findActiveInternalEmailContacts();
+  const userIdByEmail = new Map(
+    contacts
+      .filter((contact) => Boolean(contact._id))
+      .map((contact) => [
+        contact.email.trim().toLowerCase(),
+        contact._id!.toString(),
+      ]),
+  );
+
+  const seenIds = new Set(options.participantIds.map((id) => id.toString()));
+  const creatorKey = options.creatorId.toString();
+  const linkedIds: ObjectId[] = [];
+  const manualInternalParticipants: string[] = [];
+
+  for (const email of normalizedEmails) {
+    const userId = userIdByEmail.get(email);
+    if (userId) {
+      // The creator is already the implicit organizer, so never duplicate them.
+      if (userId !== creatorKey && !seenIds.has(userId)) {
+        const objectId = toObjectId(userId);
+        if (objectId) {
+          seenIds.add(userId);
+          linkedIds.push(objectId);
+        }
+      }
+      continue;
+    }
+    manualInternalParticipants.push(email);
+  }
+
+  return {
+    participantIds: uniqueObjectIds([
+      ...options.participantIds,
+      ...linkedIds,
+    ]),
+    manualInternalParticipants,
+  };
 }
 
 function normalizeParticipantIds(
@@ -282,6 +357,7 @@ function serialize(
       .map((id) => users.get(id.toString()))
       .filter((value): value is MeetingUserSummary => Boolean(value)),
     participantIds: (meeting.participantIds ?? []).map((id) => id.toString()),
+    manualInternalParticipants: meeting.manualInternalParticipants ?? [],
     meetingLink: meeting.meetingLink ?? null,
     additionalReminderEmails: meeting.additionalReminderEmails ?? [],
     status: getMeetingStatus(meeting),
@@ -626,21 +702,31 @@ export async function createMeeting(
     normalizedInput.participantIds,
     creatorId,
   );
-  await assertValidParticipants(participantIds);
+  const manualParticipants = await resolveManualInternalParticipants({
+    emails: normalizedInput.manualInternalParticipants,
+    participantIds,
+    creatorId,
+  });
+  normalizedInput.participantIds = manualParticipants.participantIds.map((id) =>
+    id.toString(),
+  );
+  normalizedInput.manualInternalParticipants =
+    manualParticipants.manualInternalParticipants;
+  await assertValidParticipants(manualParticipants.participantIds);
 
   const conflicts = await computeConflicts({
     startAt: normalizedInput.startAt,
     endAt: normalizedInput.endAt,
     creatorId,
     picIds,
-    participantIds,
+    participantIds: manualParticipants.participantIds,
     actor,
   });
 
   const meeting = await createMeetingRecord(
     normalizedInput,
     creatorId,
-    participantIds,
+    manualParticipants.participantIds,
   );
   const [response] = await hydrate([meeting], actor);
   return { meeting: response, conflicts };
@@ -688,12 +774,26 @@ export async function updateMeeting(
     await assertValidPics(picIds);
   }
 
-  const participantIds =
+  const participantIds = normalizeParticipantIds(
     input.participantIds === undefined
-      ? existing.participantIds
-      : normalizeParticipantIds(input.participantIds, creatorId);
-  if (input.participantIds !== undefined) {
-    await assertValidParticipants(participantIds);
+      ? (existing.participantIds ?? []).map((id) => id.toString())
+      : input.participantIds,
+    creatorId,
+  );
+  const resolvedParticipants = await resolveManualInternalParticipants({
+    emails:
+      input.manualInternalParticipants ??
+      existing.manualInternalParticipants ??
+      [],
+    participantIds,
+    creatorId,
+  });
+  const participantAssignmentUpdated =
+    input.participantIds !== undefined ||
+    input.manualInternalParticipants !== undefined ||
+    resolvedParticipants.participantIds.length !== participantIds.length;
+  if (participantAssignmentUpdated) {
+    await assertValidParticipants(resolvedParticipants.participantIds);
   }
 
   const conflicts = await computeConflicts({
@@ -701,7 +801,7 @@ export async function updateMeeting(
     endAt,
     creatorId,
     picIds,
-    participantIds,
+    participantIds: resolvedParticipants.participantIds,
     actor,
     excludeId: id,
   });
@@ -722,7 +822,9 @@ export async function updateMeeting(
     endAt,
     primaryPicId,
     picIds,
-    participantIds,
+    participantIds: resolvedParticipants.participantIds,
+    manualInternalParticipants:
+      resolvedParticipants.manualInternalParticipants,
     meetingLink:
       input.meetingLink === undefined
         ? existing.meetingLink
@@ -738,8 +840,10 @@ export async function updateMeeting(
         }
       : {}),
     ...(input.clientName !== undefined
-      ? { clientName: candidate.clientName ?? undefined }
+      ? { clientName: candidate.clientName ?? null }
       : {}),
+    manualInternalParticipants:
+      candidate.manualInternalParticipants ?? [],
     ...(input.mode !== undefined ? { mode: candidate.mode ?? undefined } : {}),
     ...(input.additionalReminderEmails !== undefined
       ? { additionalReminderEmails: candidate.additionalReminderEmails }
@@ -758,7 +862,9 @@ export async function updateMeeting(
   const updated = await updateMeetingRecord(
     id,
     normalizedInput,
-    input.participantIds === undefined ? undefined : participantIds,
+    participantAssignmentUpdated
+      ? resolvedParticipants.participantIds
+      : undefined,
     input.expectedUpdatedAt,
   );
   if (!updated) {

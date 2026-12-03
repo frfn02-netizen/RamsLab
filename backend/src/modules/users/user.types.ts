@@ -15,6 +15,8 @@ export interface UserDirectoryEntry {
   role: UserRole;
   isActive: boolean;
   permissions?: string[];
+  nip?: string;
+  nidn?: string;
 }
 
 export interface User {

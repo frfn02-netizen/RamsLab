@@ -342,7 +342,9 @@ export default function MeetingsPage({
             </div>
             {canCreate && (
               <div className="shrink-0 sm:pb-1">
-                <LinkButton href={`${basePath}/new?date=${dayKey(selectedDate)}`}>
+                <LinkButton
+                  href={`${basePath}/new?date=${dayKey(selectedDate)}`}
+                >
                   Schedule meeting
                 </LinkButton>
               </div>
@@ -621,7 +623,8 @@ export default function MeetingsPage({
                         No meetings on this day
                       </p>
                       <p className="mt-1 max-w-[15rem] text-xs leading-5 text-stone-500">
-                        Pick another day or schedule a new session for this date.
+                        Pick another day or schedule a new session for this
+                        date.
                       </p>
                       {canCreate && (
                         <div className="mt-4">
@@ -702,7 +705,7 @@ export default function MeetingsPage({
                                 <p className="mt-1.5 flex min-w-0 items-center gap-1.5 overflow-hidden text-xs leading-5 text-stone-500">
                                   <span className="min-w-0 truncate font-medium text-stone-700">
                                     {meeting.clientName?.trim() ||
-                                      "Client not specified"}
+                                      "Internal meeting"}
                                   </span>
                                   <span
                                     className="shrink-0 text-stone-300"

@@ -209,9 +209,10 @@ describe("Meetings API", () => {
     expect(createdMeeting.primaryPicId).toBe(OTHER_DOSEN_ID);
     expect(createdMeeting.picIds).toEqual([OTHER_DOSEN_ID, TEST_ADMIN_USER_ID]);
     expect(createdMeeting.primaryPic.id).toBe(OTHER_DOSEN_ID);
-    expect(
-      createdMeeting.pics.map((pic: { id: string }) => pic.id),
-    ).toEqual([OTHER_DOSEN_ID, TEST_ADMIN_USER_ID]);
+    expect(createdMeeting.pics.map((pic: { id: string }) => pic.id)).toEqual([
+      OTHER_DOSEN_ID,
+      TEST_ADMIN_USER_ID,
+    ]);
     expect(createdMeeting).not.toHaveProperty("additionalPics");
 
     const edited = await request(app)

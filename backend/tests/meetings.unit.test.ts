@@ -116,12 +116,64 @@ describe("meeting schema", () => {
     ).toBe(false);
   });
 
-  it("requires a client name on create", () => {
+  it("makes the client optional and normalizes blank input to null", () => {
     const { clientName: _clientName, ...withoutClient } = BASE_CREATE;
     void _clientName;
+
+    const missing = createMeetingSchema.parse({
+      ...withoutClient,
+      title: "Review",
+    });
+    expect(missing.clientName).toBeNull();
+
+    const blank = createMeetingSchema.parse({
+      ...withoutClient,
+      title: "Review",
+      clientName: "   ",
+    });
+    expect(blank.clientName).toBeNull();
+
+    const trimmed = createMeetingSchema.parse({
+      ...withoutClient,
+      title: "Review",
+      clientName: "  Acme  ",
+    });
+    expect(trimmed.clientName).toBe("Acme");
+  });
+
+  it("normalizes an empty client to null on update and leaves it untouched when omitted", () => {
+    expect(updateMeetingSchema.parse({ title: "Updated" })).not.toHaveProperty(
+      "clientName",
+    );
+    expect(updateMeetingSchema.parse({ clientName: "  " }).clientName).toBeNull();
+    expect(updateMeetingSchema.parse({ clientName: null }).clientName).toBeNull();
+    expect(updateMeetingSchema.parse({ clientName: " Acme " }).clientName).toBe(
+      "Acme",
+    );
+  });
+
+  it("validates, lowercases, and dedupes manual internal participants", () => {
+    const parsed = createMeetingSchema.parse({
+      ...BASE_CREATE,
+      title: "Manual participants",
+      manualInternalParticipants: [
+        "  Guest@Rams.Test ",
+        "guest@rams.test",
+        "second@rams.test",
+      ],
+    });
+
+    expect(parsed.manualInternalParticipants).toEqual([
+      "guest@rams.test",
+      "second@rams.test",
+    ]);
+
     expect(
-      createMeetingSchema.safeParse({ ...withoutClient, title: "Review" })
-        .success,
+      createMeetingSchema.safeParse({
+        ...BASE_CREATE,
+        title: "Invalid manual participant",
+        manualInternalParticipants: ["not-an-email"],
+      }).success,
     ).toBe(false);
   });
 

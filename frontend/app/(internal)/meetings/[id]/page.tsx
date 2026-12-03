@@ -15,11 +15,5 @@ export default async function MeetingsDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  return (
-    <MeetingDetail
-      id={id}
-      basePath="/meetings"
-      calendarPath={null}
-    />
-  );
+  return <MeetingDetail id={id} basePath="/meetings" calendarPath={null} />;
 }

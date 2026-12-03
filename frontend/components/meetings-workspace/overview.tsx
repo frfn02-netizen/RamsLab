@@ -273,7 +273,7 @@ export default function MeetingsOverview({
                 <MetaPill>
                   <span className="text-stone-500">Client:</span>
                   <span className="min-w-0 truncate font-semibold text-stone-800">
-                    {next.clientName?.trim() || "Internal"}
+                    {next.clientName?.trim() || "Internal meeting"}
                   </span>
                 </MetaPill>
                 <MetaPill>

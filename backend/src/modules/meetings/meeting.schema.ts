@@ -17,11 +17,30 @@ const meetingLink = z
   .optional();
 
 const meetingMode = z.enum(MEETING_MODES);
-const clientName = z
-  .string()
-  .trim()
-  .min(1, "Client name is required")
-  .max(200, "Client name is too long");
+
+/**
+ * Client/organization is optional. Empty or whitespace-only input is
+ * normalized to null so the database never stores dirty empty strings.
+ * `undefined` is preserved on update so omitted fields remain untouched.
+ */
+export function normalizeClientName(
+  value: unknown,
+): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== "string") return value as unknown as string;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+const clientNameCreate = z.preprocess(
+  (value) => normalizeClientName(value) ?? null,
+  z.string().max(200, "Client name is too long").nullable(),
+);
+const clientNameUpdate = z.preprocess(
+  normalizeClientName,
+  z.string().max(200, "Client name is too long").nullable().optional(),
+);
 const location = z
   .string()
   .trim()
@@ -41,10 +60,32 @@ const additionalReminderEmails = z
   .max(50, "Too many reminder email addresses")
   .default([]);
 
+const manualParticipantEmail = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email("Manual participant email must be a valid email address")
+  .max(320, "Manual participant email is too long");
+
+function uniqueEmails(values: string[]) {
+  return [...new Set(values)];
+}
+
+const manualInternalParticipantsCreate = z
+  .array(manualParticipantEmail)
+  .max(100, "Too many manual internal participants")
+  .default([])
+  .transform(uniqueEmails);
+const manualInternalParticipantsUpdate = z
+  .array(manualParticipantEmail)
+  .max(100, "Too many manual internal participants")
+  .transform(uniqueEmails)
+  .optional();
+
 const meetingFields = {
   title: z.string().trim().min(1, "Title is required").max(200),
   description: z.string().trim().max(5000).default(""),
-  clientName,
+  clientName: clientNameCreate,
   mode: meetingMode,
   location,
   startAt: z.coerce.date(),
@@ -52,6 +93,7 @@ const meetingFields = {
   primaryPicId: objectId,
   picIds: z.array(objectId).min(1).max(10),
   participantIds: z.array(objectId).max(100).default([]),
+  manualInternalParticipants: manualInternalParticipantsCreate,
   meetingLink,
   additionalReminderEmails,
 };
@@ -95,7 +137,7 @@ export const updateMeetingSchema = z
     expectedUpdatedAt: z.coerce.date().optional(),
     title: meetingFields.title.optional(),
     description: z.string().trim().max(5000).optional(),
-    clientName: clientName.optional(),
+    clientName: clientNameUpdate,
     mode: meetingMode.optional(),
     location,
     startAt: z.coerce.date().optional(),
@@ -103,6 +145,7 @@ export const updateMeetingSchema = z
     primaryPicId: objectId.optional(),
     picIds: z.array(objectId).min(1).max(10).optional(),
     participantIds: z.array(objectId).max(100).optional(),
+    manualInternalParticipants: manualInternalParticipantsUpdate,
     meetingLink,
     additionalReminderEmails: z
       .array(additionalReminderEmail)

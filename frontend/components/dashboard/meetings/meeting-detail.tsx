@@ -267,6 +267,10 @@ export default function MeetingDetail({
   const participants = Array.isArray(meeting.participants)
     ? meeting.participants
     : [];
+  const manualParticipants = Array.isArray(meeting.manualInternalParticipants)
+    ? meeting.manualInternalParticipants.filter((email) => Boolean(email?.trim()))
+    : [];
+  const totalParticipants = participants.length + manualParticipants.length;
   const canCancel =
     (meeting.canCancel ?? meeting.canEdit) &&
     status !== "PAST" &&
@@ -407,11 +411,11 @@ export default function MeetingDetail({
                   <h2 className="font-display text-[1.05rem] font-semibold text-[var(--rams-charcoal)]">
                     Internal participants
                     <span className="ml-1 font-normal text-[#6B6A64]">
-                      ({participants.length})
+                      ({totalParticipants})
                     </span>
                   </h2>
                 </div>
-                {participants.length === 0 ? (
+                {totalParticipants === 0 ? (
                   <p className="mt-4 text-sm text-[#6B6A64]">
                     No participants were added.
                   </p>
@@ -443,6 +447,23 @@ export default function MeetingDetail({
                         </Badge>
                       </li>
                     ))}
+                    {manualParticipants.map((email) => (
+                      <li key={`manual-${email}`} className="flex items-center gap-3 py-3">
+                        <Initials
+                          value={email}
+                          className="h-9 w-9 shrink-0"
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold text-[var(--rams-charcoal)]">
+                            {email.split("@", 1)[0] || email}
+                          </span>
+                          <span className="mt-0.5 block truncate text-xs text-[#6B6A64]">
+                            {email}
+                          </span>
+                        </span>
+                        <Badge tone="neutral">Manual</Badge>
+                      </li>
+                    ))}
                   </ul>
                 )}
               </section>
@@ -468,7 +489,7 @@ export default function MeetingDetail({
                   <dd className="min-w-0 break-words text-sm font-medium text-[var(--rams-charcoal)]">
                     {meeting.clientName?.trim() || (
                       <span className="font-normal text-[#8A867D]">
-                        Not specified
+                        Internal meeting
                       </span>
                     )}
                   </dd>

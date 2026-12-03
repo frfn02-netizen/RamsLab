@@ -44,6 +44,8 @@ export interface Meeting {
   delegatedUserIds?: ObjectId[];
   participantIds: ObjectId[];
   externalParticipants?: ExternalParticipant[];
+  /** Free-form internal attendees that do not (yet) have a registered account. */
+  manualInternalParticipants?: string[];
   meetingLink: string | null;
   /** Extra reminder recipients without internal accounts. Email channel only. */
   additionalReminderEmails?: string[];
@@ -78,6 +80,7 @@ export interface MeetingResponse {
   primaryPic?: MeetingUserSummary;
   participants: MeetingUserSummary[];
   participantIds: string[];
+  manualInternalParticipants: string[];
   meetingLink: string | null;
   additionalReminderEmails: string[];
   status: MeetingStatus;

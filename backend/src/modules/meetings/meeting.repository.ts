@@ -131,7 +131,7 @@ export async function createMeeting(
   const meeting: Meeting = {
     title: input.title,
     description: input.description,
-    clientName: input.clientName,
+    clientName: input.clientName ?? null,
     mode: input.mode,
     location: input.location ?? null,
     startAt: input.startAt,
@@ -140,6 +140,7 @@ export async function createMeeting(
     primaryPicId: primaryPicId ?? undefined,
     picIds: picIds.length > 0 ? picIds : undefined,
     participantIds,
+    manualInternalParticipants: input.manualInternalParticipants ?? [],
     meetingLink: input.meetingLink ?? null,
     additionalReminderEmails: input.additionalReminderEmails ?? [],
     createdAt: now,
@@ -168,6 +169,8 @@ export async function updateMeeting(
   if (input.endAt !== undefined) set.endAt = input.endAt;
   if (input.meetingLink !== undefined)
     set.meetingLink = input.meetingLink || null;
+  if (input.manualInternalParticipants !== undefined)
+    set.manualInternalParticipants = input.manualInternalParticipants;
   if (input.additionalReminderEmails !== undefined)
     set.additionalReminderEmails = input.additionalReminderEmails;
   if (participantIds !== undefined) set.participantIds = participantIds;

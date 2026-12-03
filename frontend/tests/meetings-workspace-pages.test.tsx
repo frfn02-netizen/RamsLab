@@ -211,9 +211,7 @@ describe("workspace create meeting page", () => {
       }),
     ).toHaveAttribute("aria-pressed", "true");
 
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Next month" }),
-    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Next month" }));
     expect(within(dialog).getByText("April 2031")).toBeInTheDocument();
 
     fireEvent.click(
@@ -270,7 +268,7 @@ describe("workspace create meeting page", () => {
     fireEvent.change(screen.getByLabelText("Title Meeting"), {
       target: { value: "Planning sync" },
     });
-    fireEvent.change(screen.getByLabelText("Client or organization"), {
+    fireEvent.change(screen.getByLabelText("Client or organization (optional)"), {
       target: { value: "Planning Client" },
     });
     selectOption("Mode", "Offline");
@@ -324,7 +322,7 @@ describe("workspace create meeting page", () => {
     fireEvent.change(screen.getByLabelText("Title Meeting"), {
       target: { value: "Duration check" },
     });
-    fireEvent.change(screen.getByLabelText("Client or organization"), {
+    fireEvent.change(screen.getByLabelText("Client or organization (optional)"), {
       target: { value: "Duration Client" },
     });
     selectOption("Mode", "Offline");
@@ -357,9 +355,7 @@ describe("workspace create meeting page", () => {
     await screen.findByRole("heading", { name: "Schedule meeting" });
 
     expect(screen.queryByText("Attachments")).not.toBeInTheDocument();
-    expect(
-      screen.queryByLabelText("Add documents"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Add documents")).not.toBeInTheDocument();
     expect(screen.queryByText("Additional PICs")).not.toBeInTheDocument();
   });
 
@@ -431,6 +427,127 @@ describe("workspace create meeting page", () => {
       ).not.toBeInTheDocument(),
     );
     expect(trigger).toHaveFocus();
+  });
+
+  it("keeps the participant panel open across five or more selections", async () => {
+    state.getUserDirectory.mockResolvedValue(
+      Array.from({ length: 6 }, (_, index) => ({
+        id: `user-${index + 2}`,
+        email: `member${index + 1}@example.com`,
+        role: "DOSEN",
+      })),
+    );
+
+    render(
+      await MeetingsNewPage({
+        searchParams: Promise.resolve({ date: "2031-03-04" }),
+      }),
+    );
+    await screen.findByRole("heading", { name: "Schedule meeting" });
+
+    const trigger = screen.getByRole("button", {
+      name: "Internal participants",
+    });
+    fireEvent.click(trigger);
+
+    for (let index = 1; index <= 5; index += 1) {
+      const checkbox = screen.getByRole("checkbox", {
+        name: `Participant: member${index}@example.com`,
+      });
+      fireEvent.mouseDown(checkbox);
+      fireEvent.click(checkbox);
+      expect(trigger).toHaveAttribute("aria-expanded", "true");
+      expect(
+        screen.getByRole("group", { name: "Internal participants" }),
+      ).toBeInTheDocument();
+    }
+
+    expect(trigger).toHaveTextContent("5 selected");
+  });
+
+  it("adds manual participant emails without submitting the parent form", async () => {
+    render(
+      await MeetingsNewPage({
+        searchParams: Promise.resolve({ date: "2031-03-04" }),
+      }),
+    );
+    await screen.findByRole("heading", { name: "Schedule meeting" });
+    openParticipants();
+
+    const manualInput = screen.getByLabelText("Manual participant email");
+
+    fireEvent.change(manualInput, { target: { value: " Guest@Rams.Test " } });
+    fireEvent.keyDown(manualInput, { key: "Enter" });
+    expect(screen.getByText("guest@rams.test")).toBeInTheDocument();
+    expect(state.createMeeting).not.toHaveBeenCalled();
+
+    fireEvent.change(manualInput, {
+      target: { value: "guest@rams.test" },
+    });
+    fireEvent.keyDown(manualInput, { key: "Enter" });
+    expect(
+      screen.getByText("That participant is already added."),
+    ).toBeInTheDocument();
+
+    fireEvent.change(manualInput, { target: { value: "not-an-email" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(
+      screen.getByText("Enter a valid email address."),
+    ).toBeInTheDocument();
+
+    fireEvent.change(manualInput, {
+      target: { value: "other@example.com" },
+    });
+    fireEvent.keyDown(manualInput, { key: "Enter" });
+    expect(
+      screen.getByRole("checkbox", {
+        name: "Participant: other@example.com",
+      }),
+    ).toBeChecked();
+    expect(state.createMeeting).not.toHaveBeenCalled();
+  });
+
+  it("selects only the filtered participants and toggles the count label", async () => {
+    render(
+      await MeetingsNewPage({
+        searchParams: Promise.resolve({ date: "2031-03-04" }),
+      }),
+    );
+    await screen.findByRole("heading", { name: "Schedule meeting" });
+    openParticipants();
+
+    const search = screen.getByLabelText("Search internal participants");
+    fireEvent.change(search, { target: { value: "third" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Select all (1)" }));
+    expect(
+      screen.getByRole("checkbox", {
+        name: "Participant: third@example.com",
+      }),
+    ).toBeChecked();
+    expect(
+      screen.getByRole("button", { name: "Deselect all (1)" }),
+    ).toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "" } });
+    expect(
+      screen.getByRole("checkbox", {
+        name: "Participant: other@example.com",
+      }),
+    ).not.toBeChecked();
+    expect(
+      screen.getByRole("checkbox", {
+        name: "Participant: fourth@example.com",
+      }),
+    ).not.toBeChecked();
+
+    fireEvent.change(search, { target: { value: "third" } });
+    fireEvent.click(screen.getByRole("button", { name: "Deselect all (1)" }));
+    expect(
+      screen.getByRole("checkbox", {
+        name: "Participant: third@example.com",
+      }),
+    ).not.toBeChecked();
   });
 
   it("places the internal participants multi-select beside the primary PIC", async () => {
@@ -579,9 +696,10 @@ describe("workspace create meeting page", () => {
     fireEvent.click(startTrigger);
     let dialog = screen.getByRole("dialog", { name: "Start time picker" });
     fireEvent.click(
-      within(
-        within(dialog).getByRole("listbox", { name: "Hour" }),
-      ).getByRole("option", { name: "08" }),
+      within(within(dialog).getByRole("listbox", { name: "Hour" })).getByRole(
+        "option",
+        { name: "08" },
+      ),
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() =>
@@ -594,9 +712,10 @@ describe("workspace create meeting page", () => {
     fireEvent.click(startTrigger);
     dialog = screen.getByRole("dialog", { name: "Start time picker" });
     fireEvent.click(
-      within(
-        within(dialog).getByRole("listbox", { name: "Hour" }),
-      ).getByRole("option", { name: "08" }),
+      within(within(dialog).getByRole("listbox", { name: "Hour" })).getByRole(
+        "option",
+        { name: "08" },
+      ),
     );
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() =>
@@ -625,7 +744,7 @@ describe("workspace create meeting page", () => {
     fireEvent.change(screen.getByLabelText("Title Meeting"), {
       target: { value: "Online sync" },
     });
-    fireEvent.change(screen.getByLabelText("Client or organization"), {
+    fireEvent.change(screen.getByLabelText("Client or organization (optional)"), {
       target: { value: "Online Client" },
     });
     selectOption("Mode", "Online");
@@ -647,16 +766,22 @@ describe("workspace create meeting page", () => {
     );
   });
 
-  it("requires a client name before create", async () => {
+  it("creates without a client and sends null", async () => {
+    state.createMeeting.mockResolvedValue({
+      meeting: makeMeeting({ _id: "new-internal" }),
+      conflicts: [],
+    });
+
     render(
       await MeetingsNewPage({
         searchParams: Promise.resolve({ date: "2031-03-04" }),
       }),
     );
     await screen.findByRole("heading", { name: "Schedule meeting" });
+    selectOption("Primary PIC", /^other \(DOSEN\)$/);
 
     fireEvent.change(screen.getByLabelText("Title Meeting"), {
-      target: { value: "Missing client" },
+      target: { value: "Internal sync" },
     });
     selectOption("Mode", "Offline");
     fireEvent.change(screen.getByLabelText("Physical location"), {
@@ -665,10 +790,10 @@ describe("workspace create meeting page", () => {
     setTimeRange("09:00", "10:00");
     fireEvent.click(screen.getByRole("button", { name: "Schedule meeting" }));
 
-    expect(state.notifyError).toHaveBeenCalledWith(
-      "Client or organization is required.",
+    await waitFor(() => expect(state.createMeeting).toHaveBeenCalledTimes(1));
+    expect(state.createMeeting).toHaveBeenCalledWith(
+      expect.objectContaining({ clientName: null }),
     );
-    expect(state.createMeeting).not.toHaveBeenCalled();
   });
 
   it("requires a location for offline meetings", async () => {
@@ -682,7 +807,7 @@ describe("workspace create meeting page", () => {
     fireEvent.change(screen.getByLabelText("Title Meeting"), {
       target: { value: "Offline without room" },
     });
-    fireEvent.change(screen.getByLabelText("Client or organization"), {
+    fireEvent.change(screen.getByLabelText("Client or organization (optional)"), {
       target: { value: "Client" },
     });
     selectOption("Mode", "Offline");
@@ -706,7 +831,7 @@ describe("workspace create meeting page", () => {
     fireEvent.change(screen.getByLabelText("Title Meeting"), {
       target: { value: "Online without URL" },
     });
-    fireEvent.change(screen.getByLabelText("Client or organization"), {
+    fireEvent.change(screen.getByLabelText("Client or organization (optional)"), {
       target: { value: "Client" },
     });
     selectOption("Mode", "Online");
@@ -730,7 +855,7 @@ describe("workspace create meeting page", () => {
     fireEvent.change(screen.getByLabelText("Title Meeting"), {
       target: { value: "Invalid URL" },
     });
-    fireEvent.change(screen.getByLabelText("Client or organization"), {
+    fireEvent.change(screen.getByLabelText("Client or organization (optional)"), {
       target: { value: "Client" },
     });
     selectOption("Mode", "Online");
@@ -842,7 +967,7 @@ describe("workspace edit meeting page", () => {
       await screen.findByRole("heading", { name: "Edit meeting" }),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Title Meeting")).toHaveValue("Weekly sync");
-    expect(screen.getByLabelText("Client or organization")).toHaveValue(
+    expect(screen.getByLabelText("Client or organization (optional)")).toHaveValue(
       "RAMS Test Client",
     );
     expect(screen.getByRole("combobox", { name: "Mode" })).toHaveTextContent(

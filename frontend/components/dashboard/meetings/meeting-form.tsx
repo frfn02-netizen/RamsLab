@@ -56,6 +56,7 @@ type FormState = {
   meetingLink: string;
   primaryPicId: string;
   participantIds: string[];
+  manualInternalParticipants: string[];
 };
 
 function initialForm(date?: string): FormState {
@@ -73,6 +74,7 @@ function initialForm(date?: string): FormState {
     meetingLink: "",
     primaryPicId: "",
     participantIds: [],
+    manualInternalParticipants: [],
   };
 }
 
@@ -89,6 +91,7 @@ function meetingFormState(meeting: Meeting): FormState {
     meetingLink: meeting.meetingLink ?? "",
     primaryPicId: meeting.primaryPicId ?? "",
     participantIds: meeting.participantIds,
+    manualInternalParticipants: meeting.manualInternalParticipants ?? [],
   };
 }
 
@@ -117,32 +120,84 @@ function SelectChevron({ open }: { open: boolean }) {
   );
 }
 
+function directorySearchText(entry: UserDirectoryEntry) {
+  return [
+    directoryDisplayName(entry),
+    entry.email,
+    entry.role,
+    entry.nip,
+    entry.nidn,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+}
+
+function SearchIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--rams-gray)]"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.2-3.2" />
+    </svg>
+  );
+}
+
+const MANUAL_EMAIL_PATTERN = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+
 function ParticipantMultiSelect({
   id,
   options,
   value,
+  manualValue,
   onChange,
+  onManualChange,
   placeholder = "Select internal participants",
 }: {
   id: string;
   options: UserDirectoryEntry[];
   value: string[];
+  manualValue: string[];
   onChange: (ids: string[]) => void;
+  onManualChange: (emails: string[]) => void;
   placeholder?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [query, setQuery] = useState("");
+  const [manualInput, setManualInput] = useState("");
+  const [manualError, setManualError] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeTimerRef = useRef<number | null>(null);
+  const scrollTopRef = useRef(0);
   const panelId = `${id}-panel`;
+  const manualInputId = `${id}-manual`;
   const panelVisible = open || closing;
+
+  const filteredOptions = options.filter((entry) =>
+    directorySearchText(entry).includes(query.trim().toLowerCase()),
+  );
+  const visibleIds = filteredOptions.map((entry) => entry.id);
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => value.includes(id));
 
   const openPanel = useCallback(() => {
     if (closeTimerRef.current !== null) {
       window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
+    setManualError(null);
     setClosing(false);
     setOpen(true);
   }, []);
@@ -169,10 +224,17 @@ function ParticipantMultiSelect({
 
   useEffect(() => {
     if (!open) return;
+    function containsEvent(event: MouseEvent | TouchEvent) {
+      const root = rootRef.current;
+      if (!root) return false;
+      const path =
+        typeof event.composedPath === "function" ? event.composedPath() : [];
+      if (path.includes(root)) return true;
+      const target = event.target as Node | null;
+      return target ? root.contains(target) : false;
+    }
     function handlePointerDown(event: MouseEvent | TouchEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) {
-        closePanel();
-      }
+      if (!containsEvent(event)) closePanel();
     }
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
@@ -190,6 +252,16 @@ function ParticipantMultiSelect({
     };
   }, [open, closePanel]);
 
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (list) list.scrollTop = scrollTopRef.current;
+  }, [value]);
+
+  useEffect(() => {
+    scrollTopRef.current = 0;
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [query]);
+
   function toggle(userId: string) {
     onChange(
       value.includes(userId)
@@ -198,105 +270,336 @@ function ParticipantMultiSelect({
     );
   }
 
-  const summary =
-    value.length === 0 ? placeholder : `${value.length} selected`;
+  function toggleVisible() {
+    if (visibleIds.length === 0) return;
+    if (allVisibleSelected) {
+      onChange(value.filter((id) => !visibleIds.includes(id)));
+      return;
+    }
+    onChange([...new Set([...value, ...visibleIds])]);
+  }
+
+  function addManualParticipant() {
+    const email = manualInput.trim().toLowerCase();
+    if (!email) {
+      setManualError("Enter an email address.");
+      return;
+    }
+    if (!MANUAL_EMAIL_PATTERN.test(email)) {
+      setManualError("Enter a valid email address.");
+      return;
+    }
+
+    const registered = options.find(
+      (entry) => entry.email.trim().toLowerCase() === email,
+    );
+    if (registered) {
+      if (value.includes(registered.id)) {
+        setManualError("That registered account is already selected.");
+        return;
+      }
+      // Auto-link registered accounts instead of creating a duplicate record.
+      onChange([...value, registered.id]);
+      setManualInput("");
+      setManualError(null);
+      return;
+    }
+
+    if (manualValue.some((entry) => entry.trim().toLowerCase() === email)) {
+      setManualError("That participant is already added.");
+      return;
+    }
+
+    onManualChange([...manualValue, email]);
+    setManualInput("");
+    setManualError(null);
+  }
+
+  const selectedInternal = value.map((id) => {
+    const entry = options.find((option) => option.id === id);
+    return {
+      id,
+      label: entry ? directoryDisplayName(entry) : id,
+      email: entry?.email ?? id,
+    };
+  });
+  const totalSelected = value.length + manualValue.length;
+  const summary = totalSelected === 0 ? placeholder : `${totalSelected} selected`;
 
   return (
     <div ref={rootRef} className="relative">
-      <button
-        type="button"
-        id={id}
-        ref={triggerRef}
-        aria-labelledby={`${id}-label`}
-        aria-expanded={open}
-        aria-controls={panelVisible ? panelId : undefined}
-        onClick={() => (open ? closePanel() : openPanel())}
-        className={`flex min-h-[42px] w-full items-center justify-between gap-2 rounded-lg border bg-white px-3 py-2.5 pr-9 text-left text-sm outline-none transition-[border-color,box-shadow,background-color] duration-150 ease-out focus-visible:border-[var(--rams-red)] focus-visible:ring-2 focus-visible:ring-red-100 ${
-          open
-            ? "border-[var(--rams-red)] text-[var(--rams-charcoal)] ring-2 ring-red-100"
-            : "border-black/15 text-[var(--rams-charcoal)] hover:border-black/30"
-        }`}
-      >
-        <span
-          className={`block min-w-0 flex-1 truncate ${
-            value.length === 0 ? "text-[var(--rams-gray)]" : ""
+      <div className="relative">
+        <button
+          type="button"
+          id={id}
+          ref={triggerRef}
+          aria-labelledby={`${id}-label`}
+          aria-expanded={open}
+          aria-controls={panelVisible ? panelId : undefined}
+          onClick={() => (open ? closePanel() : openPanel())}
+          className={`flex min-h-[42px] w-full items-center justify-between gap-2 rounded-lg border bg-white px-3 py-2.5 pr-9 text-left text-sm outline-none transition-[border-color,box-shadow,background-color] duration-150 ease-out focus-visible:border-[var(--rams-red)] focus-visible:ring-2 focus-visible:ring-red-100 ${
+            open
+              ? "border-[var(--rams-red)] text-[var(--rams-charcoal)] ring-2 ring-red-100"
+              : "border-black/15 text-[var(--rams-charcoal)] hover:border-black/30"
           }`}
         >
-          {summary}
-        </span>
-      </button>
-      <SelectChevron open={open} />
-      {panelVisible && (
-        <div
-          id={panelId}
-          role="group"
-          aria-label="Internal participants"
-          data-state={open ? "open" : "closing"}
-          className="rams-select-panel absolute left-0 right-0 z-30 mt-1 origin-top overflow-hidden rounded-lg border border-black/10 bg-white shadow-[0_12px_32px_rgba(15,23,42,0.14),0_2px_8px_rgba(15,23,42,0.06)]"
-        >
-          {options.length === 0 ? (
-            <p className="px-3 py-6 text-center text-sm text-[var(--rams-gray)]">
-              No registered accounts available.
-            </p>
-          ) : (
-            <ul className="max-h-64 overflow-y-auto overscroll-contain p-1 [scrollbar-color:#C9C2B4_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#D9D3C7] [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:w-2 [&:hover::-webkit-scrollbar-thumb]:bg-[#BFB7A7]">
-              {options.map((entry) => {
-                const checked = value.includes(entry.id);
-                return (
-                  <li key={entry.id}>
-                    <label
-                      className={`flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 transition-colors duration-150 ${
-                        checked
-                          ? "bg-red-50/60 hover:bg-red-50"
-                          : "hover:bg-[#FBFAF7]"
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        aria-label={`Participant: ${entry.email}`}
-                        checked={checked}
-                        onChange={() => toggle(entry.id)}
-                        className="peer sr-only"
-                      />
-                      <span
-                        aria-hidden="true"
-                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] border transition-all duration-150 ease-out peer-focus-visible:ring-2 peer-focus-visible:ring-red-200 peer-focus-visible:ring-offset-1 ${
+          <span
+            className={`block min-w-0 flex-1 truncate ${
+              totalSelected === 0 ? "text-[var(--rams-gray)]" : ""
+            }`}
+          >
+            {summary}
+          </span>
+        </button>
+        <SelectChevron open={open} />
+        {panelVisible && (
+          <div
+            id={panelId}
+            ref={panelRef}
+            role="group"
+            aria-label="Internal participants"
+            data-state={open ? "open" : "closing"}
+            onMouseDown={(event) => event.stopPropagation()}
+            onTouchStart={(event) => event.stopPropagation()}
+            className="rams-select-panel absolute left-0 right-0 top-full z-50 mt-1.5 flex flex-col rounded-xl border border-black/10 bg-white shadow-lg"
+          >
+            <div className="shrink-0 space-y-2 border-b border-black/8 p-2.5">
+              <div className="relative">
+                <SearchIcon />
+                <input
+                  type="search"
+                  aria-label="Search internal participants"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      const first = filteredOptions[0];
+                      if (first) toggle(first.id);
+                    }
+                  }}
+                  placeholder="Search name, email, role, NIP, NIDN"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="w-full rounded-md border border-black/10 bg-[var(--background-light)] py-1.5 pl-8 pr-2.5 text-sm text-[var(--rams-charcoal)] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--rams-gray)] focus:border-[var(--rams-red)] focus:bg-white focus:ring-2 focus:ring-red-100"
+                />
+              </div>
+              {filteredOptions.length > 0 && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-[#8A867D]">
+                    {filteredOptions.length} available
+                  </span>
+                  <button
+                    type="button"
+                    onClick={toggleVisible}
+                    className="rounded px-1.5 py-0.5 text-xs font-semibold text-[var(--rams-red)] transition hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-200"
+                  >
+                    {allVisibleSelected
+                      ? `Deselect all (${filteredOptions.length})`
+                      : `Select all (${filteredOptions.length})`}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {options.length === 0 ? (
+              <p className="px-3 py-6 text-center text-sm text-[var(--rams-gray)]">
+                No registered accounts available.
+              </p>
+            ) : filteredOptions.length === 0 ? (
+              <p className="px-3 py-6 text-center text-sm text-[var(--rams-gray)]">
+                No participants match your search.
+              </p>
+            ) : (
+              <ul
+                ref={listRef}
+                onScroll={(event) => {
+                  scrollTopRef.current = event.currentTarget.scrollTop;
+                }}
+                className="max-h-56 overflow-y-auto divide-y divide-black/5 overscroll-contain [scrollbar-color:#C9C2B4_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#D9D3C7] [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:w-2 [&:hover::-webkit-scrollbar-thumb]:bg-[#BFB7A7]"
+              >
+                {filteredOptions.map((entry) => {
+                  const checked = value.includes(entry.id);
+                  return (
+                    <li key={entry.id}>
+                      <label
+                        onClick={(event) => event.stopPropagation()}
+                        className={`flex cursor-pointer items-center gap-3 px-3 py-2.5 transition-colors duration-150 ${
                           checked
-                            ? "scale-105 border-[var(--rams-red)] bg-[var(--rams-red)] shadow-[0_1px_2px_rgba(196,30,42,0.3)]"
-                            : "scale-100 border-black/25 bg-white"
+                            ? "bg-red-50/60 hover:bg-red-50"
+                            : "hover:bg-[#FBFAF7]"
                         }`}
                       >
-                        <svg
+                        <input
+                          type="checkbox"
+                          aria-label={`Participant: ${entry.email}`}
+                          checked={checked}
+                          onChange={() => toggle(entry.id)}
+                          className="peer sr-only"
+                        />
+                        <span
                           aria-hidden="true"
-                          viewBox="0 0 16 16"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          className={`h-3 w-3 text-white transition-all duration-150 ${
-                            checked ? "scale-100 opacity-100" : "scale-50 opacity-0"
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] border transition-all duration-150 ease-out peer-focus-visible:ring-2 peer-focus-visible:ring-red-200 peer-focus-visible:ring-offset-1 ${
+                            checked
+                              ? "scale-105 border-[var(--rams-red)] bg-[var(--rams-red)] shadow-[0_1px_2px_rgba(196,30,42,0.3)]"
+                              : "scale-100 border-black/25 bg-white"
                           }`}
                         >
-                          <path d="m3.5 8.5 3 3 6-6" />
-                        </svg>
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-[var(--rams-charcoal)]">
-                          {directoryDisplayName(entry)}
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 16 16"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className={`h-3 w-3 text-white transition-all duration-150 ${
+                              checked
+                                ? "scale-100 opacity-100"
+                                : "scale-50 opacity-0"
+                            }`}
+                          >
+                            <path d="m3.5 8.5 3 3 6-6" />
+                          </svg>
                         </span>
-                        <span className="block truncate text-xs text-[#6B6A64]">
-                          {entry.email}
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-[var(--rams-charcoal)]">
+                            {directoryDisplayName(entry)}
+                          </span>
+                          <span className="block truncate text-xs text-[#6B6A64]">
+                            {entry.email}
+                          </span>
                         </span>
-                      </span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            <div className="shrink-0 border-t border-black/8 bg-slate-50/70 p-2.5">
+              <label
+                htmlFor={manualInputId}
+                className="block text-[11px] font-semibold text-[#6B6A64]"
+              >
+                Add internal participant by email
+              </label>
+              <div className="mt-1 flex gap-1.5">
+                <input
+                  id={manualInputId}
+                  type="email"
+                  aria-label="Manual participant email"
+                  value={manualInput}
+                  onChange={(event) => {
+                    setManualInput(event.target.value);
+                    if (manualError) setManualError(null);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      addManualParticipant();
+                    }
+                  }}
+                  placeholder="name@rams.test"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="min-w-0 flex-1 rounded-md border border-black/10 bg-[var(--background-light)] px-2.5 py-1.5 text-sm text-[var(--rams-charcoal)] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--rams-gray)] focus:border-[var(--rams-red)] focus:bg-white focus:ring-2 focus:ring-red-100"
+                />
+                <button
+                  type="button"
+                  onClick={addManualParticipant}
+                  className="shrink-0 rounded-md border border-black/10 bg-white px-2.5 py-1.5 text-xs font-semibold text-[var(--rams-charcoal)] transition hover:border-[var(--rams-red)]/40 hover:text-[var(--rams-red)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-200"
+                >
+                  Add
+                </button>
+              </div>
+              {manualError ? (
+                <p role="alert" className="mt-1 text-xs text-red-700">
+                  {manualError}
+                </p>
+              ) : (
+                <p className="mt-1 text-[11px] leading-4 text-[#8A867D]">
+                  Not registered yet? The email still receives meeting reminders.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {totalSelected > 0 && (
+        <div className="mt-1.5 flex max-h-24 flex-wrap gap-1.5 overflow-y-auto pr-1">
+          {selectedInternal.map((entry) => (
+            <span
+              key={entry.id}
+              className="inline-flex max-w-full items-center gap-1 rounded-md border border-red-200/70 bg-red-50/60 py-0.5 pl-2 pr-1 text-xs font-medium text-[var(--rams-charcoal)]"
+              title={entry.email}
+            >
+              <span className="min-w-0 truncate">{entry.label}</span>
+              <button
+                type="button"
+                aria-label={`Remove ${entry.label}`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  toggle(entry.id);
+                }}
+                className="rounded p-0.5 text-[#8A867D] transition hover:bg-red-100 hover:text-[var(--rams-red)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--rams-red)]"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  className="h-3 w-3"
+                >
+                  <path d="m4 4 8 8M12 4l-8 8" />
+                </svg>
+              </button>
+            </span>
+          ))}
+          {manualValue.map((email) => (
+            <span
+              key={`manual-${email}`}
+              className="inline-flex max-w-full items-center gap-1 rounded-md border border-dashed border-amber-300/80 bg-amber-50/70 py-0.5 pl-2 pr-1 text-xs font-medium text-amber-900"
+              title={email}
+            >
+              <span className="text-[9px] font-bold uppercase tracking-[0.08em] text-amber-700">
+                Manual
+              </span>
+              <span className="min-w-0 truncate">{email}</span>
+              <button
+                type="button"
+                aria-label={`Remove ${email}`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onManualChange(
+                    manualValue.filter((entry) => entry !== email),
+                  );
+                }}
+                className="rounded p-0.5 text-amber-700 transition hover:bg-amber-100 hover:text-amber-900 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-700"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  className="h-3 w-3"
+                >
+                  <path d="m4 4 8 8M12 4l-8 8" />
+                </svg>
+              </button>
+            </span>
+          ))}
         </div>
       )}
+
+
     </div>
   );
 }
@@ -409,7 +712,11 @@ function TimeWheel({
         }}
         className="relative z-10 h-full snap-y snap-mandatory overflow-y-auto overscroll-contain text-center outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        <li role="presentation" aria-hidden="true" style={{ height: TIME_WHEEL_PAD }} />
+        <li
+          role="presentation"
+          aria-hidden="true"
+          style={{ height: TIME_WHEEL_PAD }}
+        />
         {values.map((item, index) => {
           const distance = Math.abs(index - selectedIndex);
           return (
@@ -430,7 +737,11 @@ function TimeWheel({
             </li>
           );
         })}
-        <li role="presentation" aria-hidden="true" style={{ height: TIME_WHEEL_PAD }} />
+        <li
+          role="presentation"
+          aria-hidden="true"
+          style={{ height: TIME_WHEEL_PAD }}
+        />
       </ul>
       <div
         aria-hidden="true"
@@ -1040,14 +1351,6 @@ export default function MeetingForm({
       return;
     }
     const clientName = form.clientName.trim();
-    if (!id && !clientName) {
-      notifyError("Client or organization is required.");
-      return;
-    }
-    if (id && initialFormState?.clientName && !clientName) {
-      notifyError("Client or organization is required.");
-      return;
-    }
 
     const mode = form.mode || null;
     if (!id && !mode) {
@@ -1113,13 +1416,14 @@ export default function MeetingForm({
         startAt: startAt.toISOString(),
         endAt: endAt.toISOString(),
         participantIds: form.participantIds,
+        manualInternalParticipants: form.manualInternalParticipants,
       };
 
       let result: MeetingSaveResult;
       if (!id) {
         const input: MeetingInput = {
           ...commonInput,
-          clientName,
+          clientName: clientName || null,
           mode: mode!,
           location: mode === "OFFLINE" ? location : null,
           meetingLink: meetingLink || null,
@@ -1129,9 +1433,13 @@ export default function MeetingForm({
         result = await createMeeting(input);
       } else {
         const legacyModePreserved = !initialFormState?.mode && !mode;
+        const clientChanged =
+          clientName !== (initialFormState?.clientName ?? "").trim();
         const input: MeetingUpdateInput = {
           ...commonInput,
-          ...(clientName ? { clientName } : {}),
+          ...(clientName || clientChanged
+            ? { clientName: clientName || null }
+            : {}),
           meetingLink: meetingLink || null,
           ...(legacyModePreserved
             ? {}
@@ -1181,7 +1489,6 @@ export default function MeetingForm({
   const allowLegacyMode = Boolean(
     id && initialFormState && !initialFormState.mode,
   );
-  const clientNameRequired = !id || Boolean(initialFormState?.clientName);
 
   return (
     <div className="px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
@@ -1242,6 +1549,10 @@ export default function MeetingForm({
                   onChange={(participantIds) =>
                     update("participantIds", participantIds)
                   }
+                  manualValue={form.manualInternalParticipants}
+                  onManualChange={(emails) =>
+                    update("manualInternalParticipants", emails)
+                  }
                 />
               </Field>
             </div>
@@ -1272,16 +1583,11 @@ export default function MeetingForm({
                 </Field>
 
                 <Field
-                  label={
-                    clientNameRequired
-                      ? "Client or organization"
-                      : "Client or organization (optional)"
-                  }
+                  label="Client or organization (optional)"
                   htmlFor="meeting-client-name"
                 >
                   <input
                     id="meeting-client-name"
-                    required={clientNameRequired}
                     maxLength={200}
                     className={inputClass}
                     value={form.clientName}
@@ -1332,10 +1638,7 @@ export default function MeetingForm({
                     aria-live="polite"
                   >
                     {timeRangeError ? (
-                      <span
-                        className="font-semibold text-red-700"
-                        role="alert"
-                      >
+                      <span className="font-semibold text-red-700" role="alert">
                         {timeRangeError}
                       </span>
                     ) : (
@@ -1377,10 +1680,7 @@ export default function MeetingForm({
 
                 <div className="min-w-0 space-y-4">
                   {form.mode === "OFFLINE" && (
-                    <Field
-                      label="Physical location"
-                      htmlFor="meeting-location"
-                    >
+                    <Field label="Physical location" htmlFor="meeting-location">
                       <input
                         id="meeting-location"
                         required
@@ -1464,7 +1764,10 @@ export default function MeetingForm({
                 </section>
               )}
 
-              <Field label="Description (optional)" htmlFor="meeting-description">
+              <Field
+                label="Description (optional)"
+                htmlFor="meeting-description"
+              >
                 <textarea
                   id="meeting-description"
                   rows={2}

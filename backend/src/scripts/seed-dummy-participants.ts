@@ -28,9 +28,7 @@ async function cleanDummyParticipants() {
     email: { $in: DUMMY_PARTICIPANT_EMAILS },
   });
 
-  console.log(
-    `✅ Removed ${result.deletedCount} dummy participant account(s)`,
-  );
+  console.log(`✅ Removed ${result.deletedCount} dummy participant account(s)`);
 }
 
 async function seedDummyParticipants() {

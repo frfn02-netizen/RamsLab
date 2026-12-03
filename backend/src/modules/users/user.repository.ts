@@ -189,19 +189,22 @@ async function withDosenNames<
   const profiles = await getDosenCollection()
     .find(
       { userId: { $in: userIds } },
-      { projection: { userId: 1, fullName: 1 } },
+      { projection: { userId: 1, fullName: 1, nip: 1, nidn: 1 } },
     )
     .toArray();
-  const names = new Map(
-    profiles.map((profile) => [profile.userId.toString(), profile.fullName]),
+  const profilesByUserId = new Map(
+    profiles.map((profile) => [profile.userId.toString(), profile]),
   );
 
-  return users.map((user) => ({
-    ...user,
-    displayName:
-      user.displayName?.trim() ||
-      (user._id ? names.get(user._id.toString()) : undefined),
-  }));
+  return users.map((user) => {
+    const profile = user._id ? profilesByUserId.get(user._id.toString()) : null;
+    return {
+      ...user,
+      displayName: user.displayName?.trim() || profile?.fullName,
+      ...(profile?.nip ? { nip: profile.nip } : {}),
+      ...(profile?.nidn ? { nidn: profile.nidn } : {}),
+    };
+  });
 }
 
 export async function countUsers(): Promise<number> {
