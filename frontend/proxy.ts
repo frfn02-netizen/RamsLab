@@ -109,5 +109,9 @@ export default function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next|.*\\..*).*)"],
+  // Everything except Next internals and the files served from `public/`.
+  // File-like paths (for example /favicon.ico or /zzz.js) must still reach the
+  // proxy so the i18n middleware rewrites them to a locale-prefixed path that
+  // resolves to the 404 page instead of matching `[locale]` as a locale value.
+  matcher: ["/((?!_next|assets/|robots\\.txt|sitemap\\.xml).*)"],
 };

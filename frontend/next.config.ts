@@ -132,6 +132,9 @@ const nextConfig: NextConfig = {
   }),
 
   experimental: {
+    // Multiple root layouts live in (internal) and (public). This enables
+    // app/global-not-found.tsx as the document for unmatched URLs.
+    globalNotFound: true,
     useTypeScriptCli: false,
   },
 };

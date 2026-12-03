@@ -14,6 +14,9 @@ import { HeroProvider } from "@/components/public/hero-context";
 import { RootProviders } from "@/components/providers/root-providers";
 import { routing, type Locale } from "@/i18n/routing";
 import { getPublicFooterContent } from "@/lib/public/server-data";
+import { rootMetadata } from "@/lib/root-metadata";
+
+export const metadata = rootMetadata;
 
 export const revalidate = 300;
 

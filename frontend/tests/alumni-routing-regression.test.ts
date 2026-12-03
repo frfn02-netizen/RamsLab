@@ -79,8 +79,20 @@ describe("proxy middleware – alumni routing", () => {
     expect(response.headers.get("x-intl-middleware")).toBeNull();
   });
 
-  it("config matcher excludes static files", () => {
-    expect(config.matcher).toEqual(["/((?!_next|.*\\..*).*)"]);
+  it("config matcher skips Next internals and public files, but routes other file-like paths", () => {
+    const [pattern] = config.matcher;
+    const matcher = new RegExp(`^${pattern}$`);
+
+    expect(matcher.test("/_next/static/chunks/app.js")).toBe(false);
+    expect(matcher.test("/assets/RamsLogoFIX.png")).toBe(false);
+    expect(matcher.test("/robots.txt")).toBe(false);
+    expect(matcher.test("/sitemap.xml")).toBe(false);
+    expect(matcher.test("/dashboard")).toBe(true);
+
+    // File-like paths must reach the proxy so the i18n rewrite sends them to
+    // the 404 page instead of matching `[locale]` as a locale value.
+    expect(matcher.test("/favicon.ico")).toBe(true);
+    expect(matcher.test("/zzz.js")).toBe(true);
   });
 });
 

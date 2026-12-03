@@ -5,6 +5,9 @@ import { getLocale, getMessages } from "next-intl/server";
 import "../globals.css";
 
 import { RootProviders } from "@/components/providers/root-providers";
+import { rootMetadata } from "@/lib/root-metadata";
+
+export const metadata = rootMetadata;
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
