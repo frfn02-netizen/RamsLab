@@ -256,7 +256,7 @@ export default function MeetingsWorkspaceShell({
           </p>
         </header>
 
-        <main className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+        <main className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]">
           {children}
         </main>
       </div>

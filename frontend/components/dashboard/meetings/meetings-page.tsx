@@ -113,7 +113,7 @@ function SelectedDayAgenda({
   const count = meetings.length;
 
   return (
-    <div className="flex w-full min-w-0 max-w-full flex-col overflow-hidden rounded-2xl border border-stone-200/80 bg-white shadow-sm lg:max-h-[530px]">
+    <div className="flex w-full min-w-0 max-w-full flex-col overflow-hidden rounded-2xl border border-stone-200/80 bg-white shadow-sm lg:max-h-[500px]">
       <div className="flex shrink-0 items-start justify-between gap-3 border-b border-stone-200/60 px-5 py-4">
         <div className="min-w-0">
           <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-stone-400">

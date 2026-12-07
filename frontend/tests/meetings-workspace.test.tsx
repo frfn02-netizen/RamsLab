@@ -718,7 +718,7 @@ describe("meetings workspace overview", () => {
     expect(highlights.className).toContain("max-w-full");
 
     const agendaPanel = highlights.firstElementChild as HTMLElement;
-    expect(agendaPanel.className).toContain("lg:max-h-[530px]");
+    expect(agendaPanel.className).toContain("lg:max-h-[500px]");
     expect(agendaPanel.className).toContain("overflow-hidden");
 
     const dayButton = screen
