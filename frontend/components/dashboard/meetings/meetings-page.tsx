@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { Building2, MapPin, UserCheck, Video } from "lucide-react";
 
 import { useAuth } from "@/components/providers/auth-providers";
 import MeetingHighlightBadge from "@/components/meetings-workspace/meeting-highlight-badge";
@@ -13,9 +14,9 @@ import { getMeetingAgenda, getMeetings } from "@/lib/api/meetings";
 import {
   buildMonthGrid,
   dayKey,
+  formatClock,
   formatDayLong,
   formatMonthYear,
-  formatTime,
   formatTimeRange,
   groupByDay,
   isSameDay,
@@ -24,7 +25,6 @@ import {
 } from "@/lib/meetings/calendar";
 import {
   meetingModeAriaLabel,
-  meetingModeLabel,
   safeMeetingUrl,
 } from "@/lib/meetings/mode";
 import {
@@ -33,11 +33,24 @@ import {
   storeViewedMonth,
 } from "@/lib/meetings/month-view-storage";
 import { meetingToCalendarEvent } from "@/lib/meetings/calendar-event";
+import { meetingPlaceSummary } from "@/lib/meetings/venue";
 import { canCreateMeetings } from "@/lib/authz";
 import { meetingStatusLabel } from "@/lib/meetings/status";
-import type { MeetingCalendarEvent } from "@/types/meetings";
+import type { MeetingCalendarEvent, MeetingMode } from "@/types/meetings";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+export type MeetingModeFilter = "ALL" | "ONLINE" | "OFFLINE";
+
+/** Mode cue: emerald for online, amber for physical rooms, neutral otherwise. */
+function modeDotTone(mode: MeetingMode | null | undefined) {
+  if (mode === "ONLINE") return "bg-emerald-500";
+  if (mode === "OFFLINE") return "bg-amber-500";
+  return "bg-stone-400";
+}
+
+const metaChipClass =
+  "inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border border-stone-200/70 bg-stone-50/80 px-1.5 py-0.5 text-[10px] leading-4 text-stone-600";
 
 function CalendarIcon({ className = "h-5 w-5" }: { className?: string }) {
   return (
@@ -103,12 +116,14 @@ function SelectedDayAgenda({
   basePath,
   canCreate,
   nowMs,
+  filtered = false,
 }: {
   meetings: MeetingCalendarEvent[];
   selectedDate: Date;
   basePath: string;
   canCreate: boolean;
   nowMs: number;
+  filtered?: boolean;
 }) {
   const count = meetings.length;
 
@@ -138,47 +153,75 @@ function SelectedDayAgenda({
             <CalendarIcon className="h-4 w-4" />
           </span>
           <p className="mt-3 text-sm font-semibold text-stone-800">
-            No meetings scheduled on this date
+            {filtered
+              ? "No meetings match the current filters"
+              : "No meetings scheduled on this date"}
           </p>
-          {canCreate && (
-            <div className="mt-3">
-              <LinkButton
-                href={`${basePath}/new?date=${dayKey(selectedDate)}`}
-                variant="secondary"
-              >
-                + Schedule on this day
-              </LinkButton>
-            </div>
+          {filtered ? (
+            <p className="mt-1 text-xs text-stone-500">
+              Try another mode or clear the search.
+            </p>
+          ) : (
+            canCreate && (
+              <div className="mt-3">
+                <LinkButton
+                  href={`${basePath}/new?date=${dayKey(selectedDate)}`}
+                  variant="secondary"
+                >
+                  + Schedule on this day
+                </LinkButton>
+              </div>
+            )
           )}
         </div>
       ) : (
-        <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 pr-2">
+        <ul className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto px-4">
           {meetings.map((meeting) => {
             const status = meeting.status ?? highlightStatus(meeting, nowMs);
-            const inactive = status === "PAST" || status === "CANCELLED";
+            const cancelled = status === "CANCELLED";
             const link = safeMeetingUrl(meeting.meetingLink);
             const client = meeting.clientName?.trim() || "Internal meeting";
+            const ModeIcon =
+              meeting.mode === "OFFLINE"
+                ? MapPin
+                : meeting.mode === "ONLINE"
+                  ? Video
+                  : null;
+            const accentTone =
+              status === "ONGOING"
+                ? "border-l-emerald-500"
+                : status === "PAST"
+                  ? "border-l-slate-300"
+                  : status === "CANCELLED"
+                    ? "border-l-stone-300"
+                    : "border-l-red-500";
+            const statusTone =
+              status === "ONGOING"
+                ? "bg-emerald-50 text-emerald-700"
+                : status === "UPCOMING"
+                  ? "bg-red-50 text-red-700"
+                  : "bg-stone-100 text-stone-500";
+            const statusDot =
+              status === "ONGOING"
+                ? "bg-emerald-500"
+                : status === "UPCOMING"
+                  ? "bg-red-500"
+                  : "bg-stone-400";
 
             return (
               <li
                 key={meeting._id}
-                className="min-w-0 max-w-full overflow-hidden rounded-xl border border-stone-200/70 bg-white p-3"
+                className={`min-w-0 max-w-full border-l-2 py-3 pl-3 ${accentTone}`}
               >
                 <div className="flex min-w-0 items-center justify-between gap-2">
                   <p className="min-w-0 truncate whitespace-nowrap text-xs font-semibold leading-tight tabular-nums text-stone-900">
                     {formatTimeRange(meeting.startAt, meeting.endAt)}
                   </p>
                   <span
-                    className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.12em] ${
-                      inactive
-                        ? "bg-stone-100 text-stone-500"
-                        : "bg-red-50 text-red-700"
-                    }`}
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.12em] ${statusTone}`}
                   >
                     <span
-                      className={`h-1 w-1 rounded-full ${
-                        inactive ? "bg-stone-400" : "bg-red-600"
-                      }`}
+                      className={`h-1 w-1 rounded-full ${statusDot}`}
                       aria-hidden="true"
                     />
                     {meetingStatusLabel(status)}
@@ -187,9 +230,11 @@ function SelectedDayAgenda({
 
                 <p
                   className={`mt-1.5 min-w-0 line-clamp-2 break-words text-sm font-semibold leading-snug ${
-                    meeting.involvesHighlightedUser
-                      ? "text-[var(--rams-red)]"
-                      : "text-stone-900"
+                    cancelled
+                      ? "text-stone-400 line-through"
+                      : meeting.involvesHighlightedUser
+                        ? "text-[var(--rams-red)]"
+                        : "text-stone-900"
                   }`}
                 >
                   {meeting.title}
@@ -201,50 +246,43 @@ function SelectedDayAgenda({
                   </div>
                 )}
 
-                <p className="mt-1.5 flex min-w-0 items-center gap-1.5 overflow-hidden text-xs leading-5 text-stone-500">
-                  <span className="min-w-0 truncate font-medium text-stone-700">
-                    {client}
+                <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5">
+                  <span className={metaChipClass}>
+                    <Building2
+                      className="h-3 w-3 shrink-0 text-stone-400"
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 truncate">{client}</span>
                   </span>
                   <span
-                    className="shrink-0 text-stone-300"
-                    aria-hidden="true"
-                  >
-                    ·
-                  </span>
-                  <span
-                    className="shrink-0 whitespace-nowrap"
+                    className={metaChipClass}
                     aria-label={meetingModeAriaLabel(meeting.mode)}
                   >
-                    {meetingModeLabel(meeting.mode)}
-                  </span>
-                  {meeting.mode === "OFFLINE" &&
-                    meeting.location?.trim() && (
-                      <>
-                        <span
-                          className="shrink-0 text-stone-300"
-                          aria-hidden="true"
-                        >
-                          ·
-                        </span>
-                        <span className="min-w-0 truncate">
-                          {meeting.location}
-                        </span>
-                      </>
-                    )}
-                  {meeting.primaryPicName && (
-                    <>
-                      <span
-                        className="shrink-0 text-stone-300"
+                    {ModeIcon && (
+                      <ModeIcon
+                        className="h-3 w-3 shrink-0 text-stone-400"
                         aria-hidden="true"
-                      >
-                        ·
+                      />
+                    )}
+                    <span className="min-w-0 truncate">
+                      {meetingPlaceSummary(meeting)}
+                    </span>
+                  </span>
+                  {meeting.primaryPicName && (
+                    <span
+                      className={metaChipClass}
+                      aria-label={`PIC ${meeting.primaryPicName}`}
+                    >
+                      <UserCheck
+                        className="h-3 w-3 shrink-0 text-stone-400"
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0 truncate">
+                        {meeting.primaryPicName}
                       </span>
-                      <span className="shrink-0 whitespace-nowrap">
-                        PIC {meeting.primaryPicName}
-                      </span>
-                    </>
+                    </span>
                   )}
-                </p>
+                </div>
 
                 {meeting.involvesHighlightedUser && (
                   <div className="mt-2">
@@ -268,7 +306,7 @@ function SelectedDayAgenda({
                   </a>
                 )}
 
-                <div className="mt-2 flex min-w-0 items-center justify-end border-t border-slate-100 pt-2">
+                <div className="mt-1.5 flex min-w-0 items-center justify-end">
                   {meeting.canViewDetails ? (
                     <Link
                       href={`${basePath}/${meeting._id}`}
@@ -316,6 +354,8 @@ export default function MeetingsPage({
   canCreateOverride,
   embedded = false,
   showError = true,
+  modeFilter = "ALL",
+  searchQuery = "",
 }: {
   basePath?: string;
   title?: string;
@@ -324,6 +364,8 @@ export default function MeetingsPage({
   canCreateOverride?: boolean;
   embedded?: boolean;
   showError?: boolean;
+  modeFilter?: MeetingModeFilter;
+  searchQuery?: string;
 }) {
   const { user } = useAuth();
   const canCreate = canCreateOverride ?? canCreateMeetings(user?.role);
@@ -393,7 +435,23 @@ export default function MeetingsPage({
     () => buildMonthGrid(cursor.getFullYear(), cursor.getMonth()),
     [cursor],
   );
-  const byDay = useMemo(() => groupByDay(meetings), [meetings]);
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const filteredMeetings = useMemo(
+    () =>
+      meetings.filter((meeting) => {
+        if (modeFilter !== "ALL" && meeting.mode !== modeFilter) return false;
+        if (!normalizedSearch) return true;
+        return (
+          meeting.title.toLowerCase().includes(normalizedSearch) ||
+          (meeting.clientName ?? "").toLowerCase().includes(normalizedSearch)
+        );
+      }),
+    [meetings, modeFilter, normalizedSearch],
+  );
+  const byDay = useMemo(
+    () => groupByDay(filteredMeetings),
+    [filteredMeetings],
+  );
   const selectedMeetings = useMemo(
     () =>
       (byDay.get(dayKey(selectedDate)) ?? [])
@@ -405,6 +463,10 @@ export default function MeetingsPage({
     [byDay, selectedDate],
   );
   const today = startOfDay(new Date());
+  const meetingCountLabel =
+    filteredMeetings.length === meetings.length
+      ? `${meetings.length} meeting${meetings.length === 1 ? "" : "s"}`
+      : `${filteredMeetings.length} of ${meetings.length} meetings`;
 
   function shiftMonth(delta: number) {
     const next = new Date(cursor.getFullYear(), cursor.getMonth() + delta, 1);
@@ -485,8 +547,7 @@ export default function MeetingsPage({
             >
               <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 pb-3">
                 <p className="min-w-0 truncate text-xs font-medium text-stone-400">
-                  {meetings.length} meeting
-                  {meetings.length === 1 ? "" : "s"}
+                  {meetingCountLabel}
                 </p>
 
                 <div className="flex items-center justify-center gap-1">
@@ -604,7 +665,7 @@ export default function MeetingsPage({
                           {day.date.getDate()}
                         </span>
                         {embedded && items.length > 1 && (
-                          <span className="hidden text-[9px] font-semibold leading-none tabular-nums text-stone-400 xl:inline">
+                          <span className="hidden shrink-0 items-center rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-slate-700 xl:inline-flex">
                             +{items.length - 1}
                           </span>
                         )}
@@ -615,12 +676,31 @@ export default function MeetingsPage({
                           <span className="mt-1 hidden min-w-0 items-center gap-1 sm:flex">
                             <span
                               className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                                firstMuted ? "bg-stone-300" : "bg-red-600"
+                                firstMuted ? "bg-stone-300" : modeDotTone(first.mode)
                               }`}
                               aria-hidden="true"
                             />
-                            <span className="hidden truncate text-[10px] font-medium leading-4 tabular-nums text-stone-600 xl:inline">
-                              {formatTime(first.startAt)}
+                            <span className="min-w-0 flex-1 truncate text-[10px] leading-4 text-stone-600">
+                              <span className="tabular-nums text-stone-500">
+                                {formatClock(first.startAt)}
+                              </span>
+                              <span
+                                className="mx-1 text-stone-300"
+                                aria-hidden="true"
+                              >
+                                ·
+                              </span>
+                              <span
+                                className={`font-medium ${
+                                  first.involvesHighlightedUser
+                                    ? "text-[var(--rams-red)]"
+                                    : firstMuted
+                                      ? "text-stone-500"
+                                      : "text-stone-700"
+                                }`}
+                              >
+                                {first.title}
+                              </span>
                             </span>
                           </span>
                         )
@@ -634,20 +714,26 @@ export default function MeetingsPage({
                             return (
                               <span
                                 key={meeting._id}
-                                className={`flex min-w-0 items-center rounded-[3px] border-l-2 px-1.5 py-1 ${
+                                className={`flex min-w-0 items-center gap-1.5 rounded-[3px] border-l-2 px-1.5 py-1 ${
                                   muted
                                     ? "border-stone-400 bg-stone-100/80 text-stone-600"
                                     : "border-red-600 bg-red-50/80 text-stone-900"
                                 }`}
                               >
                                 <span
-                                  className={`truncate text-[0.64rem] font-medium leading-4 ${
+                                  className={`h-1 w-1 shrink-0 rounded-full ${
+                                    muted ? "bg-stone-400" : modeDotTone(meeting.mode)
+                                  }`}
+                                  aria-hidden="true"
+                                />
+                                <span
+                                  className={`min-w-0 truncate text-[0.64rem] font-medium leading-4 tabular-nums ${
                                     meeting.involvesHighlightedUser
                                       ? "text-[var(--rams-red)]"
                                       : ""
                                   }`}
                                 >
-                                  {formatTime(meeting.startAt)} {meeting.title}
+                                  {formatClock(meeting.startAt)} · {meeting.title}
                                 </span>
                               </span>
                             );
@@ -689,6 +775,7 @@ export default function MeetingsPage({
                 basePath={basePath}
                 canCreate={canCreate}
                 nowMs={nowMs}
+                filtered={modeFilter !== "ALL" || normalizedSearch !== ""}
               />
             </aside>
           </div>

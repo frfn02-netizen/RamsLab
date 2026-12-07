@@ -14,6 +14,7 @@ import MeetingsOverview from "@/components/meetings-workspace/overview";
 import MeetingsWorkspaceGuard from "@/components/meetings-workspace/workspace-guard";
 import MeetingsWorkspaceShell from "@/components/meetings-workspace/workspace-shell";
 import { meetingGreeting } from "@/lib/meetings/greeting";
+import { formatTimeRange } from "@/lib/meetings/calendar";
 import type { Meeting, MeetingCalendarEvent } from "@/types/meetings";
 
 const state = vi.hoisted(() => ({
@@ -723,16 +724,355 @@ describe("meetings workspace overview", () => {
 
     const dayButton = screen
       .getAllByRole("button")
-      .find((button) => button.getAttribute("aria-pressed") !== null);
+      .find((button) =>
+        (button.getAttribute("aria-label") ?? "").includes("meeting"),
+      );
     expect(dayButton?.className).toContain("min-h-[64px]");
     expect(dayButton?.className).toContain("xl:min-h-[76px]");
     expect(dayButton?.className).toContain("rounded-xl");
 
     const selected = screen
       .getAllByRole("button")
-      .find((button) => button.getAttribute("aria-pressed") === "true");
+      .find(
+        (button) =>
+          (button.getAttribute("aria-label") ?? "").includes("meeting") &&
+          button.getAttribute("aria-pressed") === "true",
+      );
     expect(selected?.className).toContain("bg-red-50/70");
     expect(selected?.className).toContain("border-red-200");
+  });
+
+  it("previews the primary meeting time, title, mode and overflow inside calendar cells", async () => {
+    const today = new Date();
+    const firstStart = new Date(
+      today.getFullYear(),
+      today.getMonth(),
+      15,
+      9,
+      30,
+    );
+    const firstEnd = new Date(firstStart);
+    firstEnd.setHours(10, 30);
+    const secondStart = new Date(firstStart);
+    secondStart.setHours(14, 0);
+    const secondEnd = new Date(secondStart);
+    secondEnd.setHours(15, 0);
+
+    state.getMeetingAgenda.mockResolvedValue({
+      items: [
+        makeCalendarEvent({
+          _id: "preview-online",
+          title: "Port Resilience Study",
+          mode: "ONLINE",
+          canViewDetails: true,
+          startAt: firstStart.toISOString(),
+          endAt: firstEnd.toISOString(),
+        }),
+        makeCalendarEvent({
+          _id: "preview-offline",
+          title: "Harbour Review",
+          mode: "OFFLINE",
+          canViewDetails: true,
+          startAt: secondStart.toISOString(),
+          endAt: secondEnd.toISOString(),
+        }),
+      ],
+      pagination: { limit: 200, offset: 0, hasMore: false, nextOffset: null },
+    });
+
+    const dayLabel = firstStart.toLocaleDateString(undefined, {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+    });
+
+    render(<MeetingsOverview />);
+
+    const cell = await screen.findByRole("button", {
+      name: `${dayLabel}, 2 meetings`,
+    });
+    expect(within(cell).getByText("09:30")).toBeInTheDocument();
+    expect(
+      within(cell).getByText("Port Resilience Study"),
+    ).toBeInTheDocument();
+    const overflow = within(cell).getByText("+1");
+    expect(overflow).toBeInTheDocument();
+    expect(overflow.className).toContain("rounded-full");
+    expect(overflow.className).toContain("bg-slate-100");
+    expect(overflow.className).toContain("text-slate-700");
+    expect(cell.querySelector(".bg-emerald-500")).not.toBeNull();
+    expect(cell.querySelector(".truncate")).not.toBeNull();
+  });
+
+  it("filters calendar cells and the selected day agenda by mode without refetching", async () => {
+    const today = new Date();
+    const start = new Date(today.getFullYear(), today.getMonth(), 15, 10, 0);
+    const end = new Date(start);
+    end.setHours(11, 0);
+    const offlineStart = new Date(start);
+    offlineStart.setHours(13, 0);
+    const offlineEnd = new Date(offlineStart);
+    offlineEnd.setHours(14, 0);
+    const dayLabel = start.toLocaleDateString(undefined, {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+    });
+
+    state.getMeetingAgenda.mockResolvedValue({
+      items: [
+        makeCalendarEvent({
+          _id: "filter-online",
+          title: "Online planning",
+          mode: "ONLINE",
+          canViewDetails: true,
+          clientName: "Ocean Lab",
+          startAt: start.toISOString(),
+          endAt: end.toISOString(),
+        }),
+        makeCalendarEvent({
+          _id: "filter-offline",
+          title: "Site walk",
+          mode: "OFFLINE",
+          canViewDetails: true,
+          clientName: "Harbour Co",
+          location: "Room 4",
+          startAt: offlineStart.toISOString(),
+          endAt: offlineEnd.toISOString(),
+        }),
+      ],
+      pagination: { limit: 200, offset: 0, hasMore: false, nextOffset: null },
+    });
+
+    render(<MeetingsOverview />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: `${dayLabel}, 2 meetings` }),
+    );
+    const agenda = await screen.findByRole("complementary", {
+      name: "Selected day agenda",
+    });
+    await waitFor(() =>
+      expect(within(agenda).getByText("Online planning")).toBeInTheDocument(),
+    );
+    expect(within(agenda).getByText("Site walk")).toBeInTheDocument();
+
+    const callsBeforeFilter = state.getMeetingAgenda.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Online" }));
+
+    await waitFor(() =>
+      expect(within(agenda).queryByText("Site walk")).not.toBeInTheDocument(),
+    );
+    expect(within(agenda).getByText("Online planning")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: `${dayLabel}, 1 meeting` }),
+    ).toBeInTheDocument();
+    expect(state.getMeetingAgenda.mock.calls.length).toBe(callsBeforeFilter);
+
+    fireEvent.click(screen.getByRole("button", { name: "Offline" }));
+    await waitFor(() =>
+      expect(within(agenda).getByText("Site walk")).toBeInTheDocument(),
+    );
+    expect(
+      within(agenda).queryByText("Online planning"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "All" }));
+    await waitFor(() =>
+      expect(within(agenda).getByText("Online planning")).toBeInTheDocument(),
+    );
+    expect(within(agenda).getByText("Site walk")).toBeInTheDocument();
+  });
+
+  it("searches titles and clients across the calendar and agenda", async () => {
+    const today = new Date();
+    const start = new Date(today.getFullYear(), today.getMonth(), 15, 9, 0);
+    const end = new Date(start);
+    end.setHours(10, 0);
+    const secondStart = new Date(start);
+    secondStart.setHours(11, 0);
+    const secondEnd = new Date(secondStart);
+    secondEnd.setHours(12, 0);
+    const dayLabel = start.toLocaleDateString(undefined, {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+    });
+
+    state.getMeetingAgenda.mockResolvedValue({
+      items: [
+        makeCalendarEvent({
+          _id: "search-title",
+          title: "Port Resilience Study",
+          mode: "ONLINE",
+          canViewDetails: true,
+          clientName: "Harbour Co",
+          startAt: start.toISOString(),
+          endAt: end.toISOString(),
+        }),
+        makeCalendarEvent({
+          _id: "search-client",
+          title: "Lab standup",
+          mode: "OFFLINE",
+          canViewDetails: true,
+          clientName: "RAMS Lab",
+          location: "Room 2",
+          startAt: secondStart.toISOString(),
+          endAt: secondEnd.toISOString(),
+        }),
+      ],
+      pagination: { limit: 200, offset: 0, hasMore: false, nextOffset: null },
+    });
+
+    render(<MeetingsOverview />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: `${dayLabel}, 2 meetings` }),
+    );
+    const agenda = await screen.findByRole("complementary", {
+      name: "Selected day agenda",
+    });
+    const search = screen.getByRole("searchbox", { name: "Search meetings" });
+
+    fireEvent.change(search, { target: { value: "harbour" } });
+    await waitFor(() =>
+      expect(
+        within(agenda).queryByText("Lab standup"),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      within(agenda).getByText("Port Resilience Study"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: `${dayLabel}, 1 meeting` }),
+    ).toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "lab standup" } });
+    await waitFor(() =>
+      expect(within(agenda).getByText("Lab standup")).toBeInTheDocument(),
+    );
+    expect(
+      within(agenda).queryByText("Port Resilience Study"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "no such meeting" } });
+    await waitFor(() =>
+      expect(
+        within(agenda).getByText("No meetings match the current filters"),
+      ).toBeInTheDocument(),
+    );
+  });
+
+  it("renders icon-driven metadata and participant counts on upcoming cards", async () => {
+    const start = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    const end = new Date(start.getTime() + 60 * 60 * 1000);
+    const offlineStart = new Date(start.getTime() + 2 * 60 * 60 * 1000);
+    const offlineEnd = new Date(offlineStart.getTime() + 60 * 60 * 1000);
+
+    state.getMeetingAgenda.mockResolvedValue({
+      items: [
+        makeCalendarEvent({
+          _id: "meta-online",
+          title: "Online review",
+          mode: "ONLINE",
+          canViewDetails: true,
+          clientName: "Ocean Lab",
+          participantCount: 5,
+          startAt: start.toISOString(),
+          endAt: end.toISOString(),
+        }),
+        makeCalendarEvent({
+          _id: "meta-offline",
+          title: "Room review",
+          mode: "OFFLINE",
+          canViewDetails: true,
+          clientName: "Harbour Co",
+          location: "Room 4",
+          startAt: offlineStart.toISOString(),
+          endAt: offlineEnd.toISOString(),
+        }),
+      ],
+      pagination: { limit: 200, offset: 0, hasMore: false, nextOffset: null },
+    });
+
+    render(<MeetingsOverview />);
+
+    const section = await screen.findByRole("region", {
+      name: /upcoming meetings/i,
+    });
+    const online = await within(section).findByRole("article", {
+      name: "Online review",
+    });
+    expect(online.querySelector(".lucide-video")).not.toBeNull();
+    expect(online.querySelector(".lucide-building-2")).not.toBeNull();
+    expect(online.querySelector(".lucide-users")).not.toBeNull();
+    expect(within(online).getByLabelText("5 participants")).toBeInTheDocument();
+    const time = within(online).getByText(
+      formatTimeRange(start.toISOString(), end.toISOString()),
+    );
+    const timeWrap = time.parentElement as HTMLElement;
+    expect(timeWrap.className).toContain("font-semibold");
+    expect(timeWrap.className).toContain("text-slate-900");
+
+    const offline = within(section).getByRole("article", {
+      name: "Room review",
+    });
+    expect(offline.querySelector(".lucide-map-pin")).not.toBeNull();
+    expect(within(offline).queryByText(/participants/)).not.toBeInTheDocument();
+  });
+
+  it("keeps upcoming cards compact with single header and footer rows", async () => {
+    const start = new Date(Date.now() + 60 * 60 * 1000);
+    const end = new Date(start.getTime() + 60 * 60 * 1000);
+
+    state.getMeetingAgenda.mockResolvedValue({
+      items: [
+        makeCalendarEvent({
+          _id: "compact-card",
+          title: "Compact planning",
+          mode: "ONLINE",
+          canViewDetails: true,
+          clientName: "Ocean Lab",
+          participantCount: 4,
+          startAt: start.toISOString(),
+          endAt: end.toISOString(),
+        }),
+      ],
+      pagination: { limit: 200, offset: 0, hasMore: false, nextOffset: null },
+    });
+
+    render(<MeetingsOverview />);
+
+    const card = await screen.findByRole("article", {
+      name: "Compact planning",
+    });
+    expect(card.className).toContain("p-3.5");
+    expect(card.className).toContain("sm:p-4");
+
+    const title = within(card).getByRole("heading", {
+      name: "Compact planning",
+    });
+    expect(title.className).toContain("line-clamp-2");
+    expect(title.className).not.toContain("min-h-");
+
+    const time = within(card).getByText(
+      formatTimeRange(start.toISOString(), end.toISOString()),
+    );
+    const header = time.closest("p") as HTMLElement;
+    expect(header.textContent).toContain("·");
+    expect(header.className).toContain("truncate");
+    expect(header.parentElement?.className).toContain("justify-between");
+
+    const action = within(card).getByRole("link", { name: /View Details/i });
+    const footer = action.parentElement as HTMLElement;
+    expect(footer.className).toContain("justify-between");
+    expect(footer.className).toContain("border-t");
+    expect(within(footer).getByText("Online")).toBeInTheDocument();
+    expect(within(footer).getByText("Ocean Lab")).toBeInTheDocument();
+    expect(within(footer).getByLabelText("4 participants")).toBeInTheDocument();
   });
 
   it("shows the selected day agenda and switches when another date is clicked", async () => {
@@ -808,12 +1148,15 @@ describe("meetings workspace overview", () => {
     expect(agendaList.className).toContain("min-h-0");
     expect(agendaList.className).toContain("flex-1");
     expect(agendaList.className).toContain("overflow-y-auto");
+    expect(agendaList.className).toContain("divide-y");
 
     const todayItems = within(agenda).getAllByRole("listitem");
+    expect(todayItems[0].className).toContain("border-l-2");
+    expect(todayItems[0].className).not.toContain("rounded-xl");
     expect(within(todayItems[0]).getByText("First today")).toBeInTheDocument();
     expect(within(todayItems[1]).getByText("Second today")).toBeInTheDocument();
-    expect(within(agenda).getByText("Room 4")).toBeInTheDocument();
-    expect(within(agenda).getByText("Offline")).toBeInTheDocument();
+    expect(within(agenda).getByText(/Room 4/)).toBeInTheDocument();
+    expect(within(agenda).getByText(/Offline · Room 4/)).toBeInTheDocument();
     expect(
       within(agenda).getByRole("link", {
         name: /meet\.google\.com\/abc-defg-hij/i,
@@ -955,7 +1298,7 @@ describe("meeting calendar", () => {
     expect(await screen.findByText("Offline card")).toBeInTheDocument();
     expect(state.getMeetings).not.toHaveBeenCalled();
     expect(screen.getByText("Card Client")).toBeInTheDocument();
-    expect(screen.getByText("Room 4")).toBeInTheDocument();
+    expect(screen.getByText(/Room 4/)).toBeInTheDocument();
     expect(screen.getByLabelText("Offline meeting")).toBeInTheDocument();
     expect(screen.getAllByText("Upcoming").length).toBeGreaterThan(0);
   });
@@ -1010,7 +1353,7 @@ describe("meeting calendar", () => {
     expect(await screen.findByText("Offline sync")).toBeInTheDocument();
     expect(state.getMeetings).not.toHaveBeenCalled();
     expect(screen.getByText("Offline Client")).toBeInTheDocument();
-    expect(screen.getByText("Room 4")).toBeInTheDocument();
+    expect(screen.getByText(/Room 4/)).toBeInTheDocument();
     expect(screen.getByLabelText("Offline meeting")).toBeInTheDocument();
     expect(screen.getByText("Online Client")).toBeInTheDocument();
     expect(screen.getByLabelText("Online meeting")).toBeInTheDocument();

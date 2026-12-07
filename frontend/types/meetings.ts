@@ -86,6 +86,7 @@ export interface MeetingCalendarEvent {
   location?: string | null;
   meetingLink?: string | null;
   primaryPicName?: string;
+  participantCount?: number;
   involvesHighlightedUser?: boolean;
   recurrenceGroupId?: string | null;
   recurrenceRule?: MeetingRecurrenceRule | null;

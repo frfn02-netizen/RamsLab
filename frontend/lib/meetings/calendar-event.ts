@@ -5,6 +5,8 @@ export function meetingToCalendarEvent(meeting: Meeting): MeetingCalendarEvent {
   const primaryPic =
     meeting.primaryPic ??
     meeting.pics?.find((pic) => pic.id === meeting.primaryPicId);
+  const participantCount =
+    meeting.participants?.length || meeting.participantIds?.length || 0;
 
   return {
     _id: meeting._id,
@@ -27,6 +29,7 @@ export function meetingToCalendarEvent(meeting: Meeting): MeetingCalendarEvent {
     ...(primaryPic?.displayName
       ? { primaryPicName: primaryPic.displayName }
       : {}),
+    ...(participantCount > 0 ? { participantCount } : {}),
     involvesHighlightedUser: meeting.involvesHighlightedUser,
     recurrenceGroupId: meeting.recurrenceGroupId ?? null,
     recurrenceRule: meeting.recurrenceRule ?? null,

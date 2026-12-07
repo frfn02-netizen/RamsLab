@@ -80,6 +80,15 @@ export function formatTime(value: string | Date) {
   });
 }
 
+/**
+ * Deterministic 24-hour clock used where the column is too narrow for an AM/PM
+ * suffix (calendar cell previews). Keeps the same width across locales.
+ */
+export function formatClock(value: string | Date) {
+  const date = value instanceof Date ? value : new Date(value);
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export function formatTimeRange(start: string, end: string) {
   return `${formatTime(start)} - ${formatTime(end)}`;
 }
