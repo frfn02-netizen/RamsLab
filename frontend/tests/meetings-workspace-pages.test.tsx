@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -677,6 +678,9 @@ describe("workspace create meeting page", () => {
     fireEvent.scroll(hourWheel);
     minuteWheel.scrollTop = 25 * 40;
     fireEvent.scroll(minuteWheel);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
     fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
 
     expect(
@@ -811,7 +815,7 @@ describe("workspace create meeting page", () => {
       target: { value: "Client" },
     });
     selectOption("Mode", "Offline");
-    setTimeRange("09:00", "10:00");
+    setTimeRange("00:00", "00:00");
     fireEvent.click(screen.getByRole("button", { name: "Schedule meeting" }));
 
     expect(state.notifyError).toHaveBeenCalledWith(
@@ -943,6 +947,40 @@ describe("workspace create meeting page", () => {
     expect(
       screen.getByRole("button", { name: "Schedule meeting" }),
     ).toBeEnabled();
+  });
+});
+
+describe("workspace recurring meeting creation", () => {
+  it("shows the repeat selector with a live weekly preview", async () => {
+    render(
+      await MeetingsNewPage({
+        searchParams: Promise.resolve({ date: "2031-03-04" }),
+      }),
+    );
+    await screen.findByRole("heading", { name: "Schedule meeting" });
+
+    expect(
+      screen.getByRole("combobox", { name: "Repeat" }),
+    ).toBeInTheDocument();
+
+    setTimeRange("09:00", "10:00");
+    selectOption("Repeat", "Weekly");
+
+    expect(screen.getByRole("button", { name: "Repeat until" })).toHaveTextContent(
+      "Apr 1, 2031",
+    );
+    expect(await screen.findByText(/^Creates/)).toHaveTextContent(
+      "Creates 5 weekly meetings from Mar 4, 2031 to Apr 1, 2031.",
+    );
+  });
+
+  it("keeps the repeat generator out of the edit form", async () => {
+    render(await MeetingsEditPage({ params: Promise.resolve({ id: "m1" }) }));
+
+    await screen.findByRole("heading", { name: "Edit meeting" });
+    expect(
+      screen.queryByRole("combobox", { name: "Repeat" }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -1480,6 +1518,62 @@ describe("workspace meeting detail page", () => {
 
     await waitFor(() => expect(state.deleteMeeting).toHaveBeenCalledWith("m1"));
     expect(state.push).toHaveBeenCalledWith("/meetings");
+  });
+
+  it("offers single and series deletion for a recurring meeting", async () => {
+    state.getMeeting.mockResolvedValue(
+      makeMeeting({
+        recurrenceGroupId: "group-1",
+        recurrenceRule: { frequency: "WEEKLY", until: "2031-04-01" },
+      }),
+    );
+    state.deleteMeeting.mockResolvedValue(undefined);
+
+    render(await MeetingsDetailPage({ params: Promise.resolve({ id: "m1" }) }));
+    await screen.findByRole("heading", { name: "Weekly sync" });
+
+    expect(screen.getAllByText("Repeats weekly").length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete meeting" }));
+    const dialog = screen.getByRole("dialog", {
+      name: "Delete recurring meeting?",
+    });
+    expect(
+      within(dialog).getByRole("button", { name: "Delete this meeting only" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Delete entire series" }),
+    );
+
+    await waitFor(() =>
+      expect(state.deleteMeeting).toHaveBeenCalledWith("m1", "series"),
+    );
+    expect(state.success).toHaveBeenCalledWith("Recurring series deleted.");
+    expect(state.push).toHaveBeenCalledWith("/meetings");
+  });
+
+  it("deletes only the selected meeting from a recurring series", async () => {
+    state.getMeeting.mockResolvedValue(
+      makeMeeting({
+        recurrenceGroupId: "group-1",
+        recurrenceRule: { frequency: "MONTHLY", until: "2031-06-01" },
+      }),
+    );
+    state.deleteMeeting.mockResolvedValue(undefined);
+
+    render(await MeetingsDetailPage({ params: Promise.resolve({ id: "m1" }) }));
+    await screen.findByRole("heading", { name: "Weekly sync" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete meeting" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete this meeting only" }),
+    );
+
+    await waitFor(() =>
+      expect(state.deleteMeeting).toHaveBeenCalledWith("m1"),
+    );
+    expect(state.success).toHaveBeenCalledWith("Meeting deleted.");
   });
 
   it("hides edit and delete actions when the viewer cannot modify the meeting", async () => {

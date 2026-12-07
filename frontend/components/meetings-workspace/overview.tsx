@@ -11,6 +11,7 @@ import { getMeetingAgenda, getMeetings } from "@/lib/api/meetings";
 import { meetingGreeting } from "@/lib/meetings/greeting";
 import { meetingToCalendarEvent } from "@/lib/meetings/calendar-event";
 import { formatTimeRange } from "@/lib/meetings/calendar";
+import { recurrenceRuleLabel } from "@/lib/meetings/recurrence";
 import { meetingPlaceSummary } from "@/lib/meetings/venue";
 import type { MeetingCalendarEvent } from "@/types/meetings";
 import { getMeetingStatus, meetingPlanLabel } from "@/lib/meetings/status";
@@ -282,6 +283,14 @@ export default function MeetingsOverview({
                     {next.primaryPicName?.trim() || "Not assigned"}
                   </span>
                 </MetaPill>
+                {next.recurrenceRule && (
+                  <MetaPill>
+                    <span className="text-stone-500">Repeats:</span>
+                    <span className="font-semibold text-stone-800">
+                      {recurrenceRuleLabel(next.recurrenceRule)}
+                    </span>
+                  </MetaPill>
+                )}
               </div>
             </>
           ) : (

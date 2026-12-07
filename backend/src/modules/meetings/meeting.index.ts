@@ -15,6 +15,10 @@ export const MEETING_INDEX_SPECS: readonly MeetingIndexSpec[] = [
     key: { participantIds: 1, startAt: 1 },
   },
   { name: "meetings_creator_index", key: { createdBy: 1, startAt: 1 } },
+  {
+    name: "meetings_recurrence_group_index",
+    key: { recurrenceGroupId: 1, startAt: 1 },
+  },
 ];
 
 export type MeetingIndexCollection = Pick<

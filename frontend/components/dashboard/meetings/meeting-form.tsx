@@ -30,6 +30,11 @@ import {
   toDateInput,
   toTimeInput,
 } from "@/lib/meetings/calendar";
+import {
+  formatRecurrenceDate,
+  previewRecurringMeetings,
+  recurrenceFrequencyLabel,
+} from "@/lib/meetings/recurrence";
 import { safeHttpUrl } from "@/lib/safe-url";
 import { meetingCopy } from "@/lib/meeting-copy";
 import type {
@@ -37,8 +42,10 @@ import type {
   MeetingConflict,
   MeetingInput,
   MeetingMode,
+  MeetingRecurrenceInput,
   MeetingSaveResult,
   MeetingUpdateInput,
+  RecurrenceFrequencyInput,
   UserDirectoryEntry,
 } from "@/types/meetings";
 
@@ -57,7 +64,30 @@ type FormState = {
   primaryPicId: string;
   participantIds: string[];
   manualInternalParticipants: string[];
+  recurrenceFrequency: RecurrenceFrequencyInput;
+  repeatUntil: string;
 };
+
+function addDaysToDateInput(value: string, days: number) {
+  const date = new Date(`${value}T00:00:00`);
+  date.setDate(date.getDate() + days);
+  return toDateInput(date);
+}
+
+function addMonthsToDateInput(value: string, months: number) {
+  const date = new Date(`${value}T00:00:00`);
+  date.setMonth(date.getMonth() + months);
+  return toDateInput(date);
+}
+
+function defaultRepeatUntil(
+  date: string,
+  frequency: RecurrenceFrequencyInput,
+) {
+  if (frequency === "WEEKLY") return addDaysToDateInput(date, 28);
+  if (frequency === "MONTHLY") return addMonthsToDateInput(date, 3);
+  return "";
+}
 
 function initialForm(date?: string): FormState {
   const validDate =
@@ -75,6 +105,8 @@ function initialForm(date?: string): FormState {
     primaryPicId: "",
     participantIds: [],
     manualInternalParticipants: [],
+    recurrenceFrequency: "NONE",
+    repeatUntil: "",
   };
 }
 
@@ -92,6 +124,8 @@ function meetingFormState(meeting: Meeting): FormState {
     primaryPicId: meeting.primaryPicId ?? "",
     participantIds: meeting.participantIds,
     manualInternalParticipants: meeting.manualInternalParticipants ?? [],
+    recurrenceFrequency: "NONE",
+    repeatUntil: "",
   };
 }
 
@@ -606,13 +640,22 @@ function ParticipantMultiSelect({
 
 const TIME_ITEM_HEIGHT = 40;
 const TIME_WHEEL_HEIGHT = 200;
-const TIME_WHEEL_PAD = (TIME_WHEEL_HEIGHT - TIME_ITEM_HEIGHT) / 2;
+const TIME_WHEEL_PAD = `calc(50% - ${TIME_ITEM_HEIGHT / 2}px)`;
+const TIME_SETTLE_DELAY = 110;
+const TIME_TYPE_RESET = 700;
+const TIME_SCROLL_ANIMATION = 700;
 const TIME_HOURS = Array.from({ length: 24 }, (_, index) =>
   String(index).padStart(2, "0"),
 );
 const TIME_MINUTES = Array.from({ length: 60 }, (_, index) =>
   String(index).padStart(2, "0"),
 );
+
+function resolveTypedTime(values: string[], typed: string) {
+  const padded = typed.padStart(2, "0");
+  if (values.includes(padded)) return padded;
+  return values.find((item) => item.startsWith(typed)) ?? null;
+}
 
 function splitTimeValue(value: string, fallback: string) {
   const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
@@ -651,45 +694,153 @@ function TimeWheel({
 }) {
   const listRef = useRef<HTMLUListElement>(null);
   const initialIndexRef = useRef(Math.max(0, values.indexOf(value)));
-  const selectedIndex = Math.max(0, values.indexOf(value));
+  const initialIndex = Math.max(0, values.indexOf(value));
+  const [activeIndex, setActiveIndex] = useState(initialIndex);
+  const activeIndexRef = useRef(initialIndex);
+  const latestValueRef = useRef(value);
+  const frameRef = useRef<number | null>(null);
+  const settleRef = useRef<number | null>(null);
+  const programmaticRef = useRef(false);
+  const programmaticTargetRef = useRef(initialIndex * TIME_ITEM_HEIGHT);
+  const programmaticTimerRef = useRef<number | null>(null);
+  const typedRef = useRef("");
+  const typedTimerRef = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     const list = listRef.current;
     if (list) list.scrollTop = initialIndexRef.current * TIME_ITEM_HEIGHT;
   }, []);
 
-  function select(next: string, smooth = false) {
-    onChange(next);
+  useEffect(() => {
+    const index = Math.max(0, values.indexOf(value));
+    latestValueRef.current = value;
+    if (index !== activeIndexRef.current) {
+      activeIndexRef.current = index;
+      setActiveIndex(index);
+    }
+  }, [value, values]);
+
+  useEffect(() => {
+    return () => {
+      if (frameRef.current !== null) {
+        window.cancelAnimationFrame(frameRef.current);
+      }
+      for (const timer of [settleRef, programmaticTimerRef, typedTimerRef]) {
+        if (timer.current !== null) window.clearTimeout(timer.current);
+      }
+    };
+  }, []);
+
+  function nearestIndex(scrollTop: number) {
+    return Math.min(
+      values.length - 1,
+      Math.max(0, Math.round(scrollTop / TIME_ITEM_HEIGHT)),
+    );
+  }
+
+  function syncIndex(index: number) {
+    activeIndexRef.current = index;
+    latestValueRef.current = values[index];
+    setActiveIndex(index);
+  }
+
+  function scrollToIndex(index: number) {
     const list = listRef.current;
     if (!list) return;
-    const top = Math.max(0, values.indexOf(next)) * TIME_ITEM_HEIGHT;
-    if (smooth && typeof list.scrollTo === "function") {
+    const top = index * TIME_ITEM_HEIGHT;
+    if (Math.abs(list.scrollTop - top) <= 1) return;
+    programmaticRef.current = true;
+    programmaticTargetRef.current = top;
+    if (programmaticTimerRef.current !== null) {
+      window.clearTimeout(programmaticTimerRef.current);
+    }
+    if (typeof list.scrollTo === "function") {
       list.scrollTo({ top, behavior: "smooth" });
+      programmaticTimerRef.current = window.setTimeout(() => {
+        programmaticRef.current = false;
+        programmaticTimerRef.current = null;
+      }, TIME_SCROLL_ANIMATION);
     } else {
       list.scrollTop = top;
+      programmaticRef.current = false;
     }
+  }
+
+  function select(next: string) {
+    const index = values.indexOf(next);
+    if (index < 0) return;
+    syncIndex(index);
+    onChange(next);
+    scrollToIndex(index);
+  }
+
+  function scheduleSettle() {
+    if (settleRef.current !== null) window.clearTimeout(settleRef.current);
+    settleRef.current = window.setTimeout(() => {
+      settleRef.current = null;
+      if (programmaticRef.current) return;
+      const list = listRef.current;
+      if (!list) return;
+      const index = nearestIndex(list.scrollTop);
+      const next = values[index];
+      if (next !== latestValueRef.current) {
+        syncIndex(index);
+        onChange(next);
+      } else if (index !== activeIndexRef.current) {
+        syncIndex(index);
+      }
+      scrollToIndex(index);
+    }, TIME_SETTLE_DELAY);
   }
 
   function handleScroll() {
     const list = listRef.current;
     if (!list) return;
-    const index = Math.min(
-      values.length - 1,
-      Math.max(0, Math.round(list.scrollTop / TIME_ITEM_HEIGHT)),
-    );
-    if (values[index] !== value) onChange(values[index]);
+    if (programmaticRef.current) {
+      if (Math.abs(list.scrollTop - programmaticTargetRef.current) <= 1) {
+        programmaticRef.current = false;
+      }
+      return;
+    }
+    if (frameRef.current !== null) return;
+    frameRef.current = window.requestAnimationFrame(() => {
+      frameRef.current = null;
+      if (programmaticRef.current) return;
+      const nextIndex = nearestIndex(list.scrollTop);
+      if (nextIndex !== activeIndexRef.current) {
+        activeIndexRef.current = nextIndex;
+        setActiveIndex(nextIndex);
+      }
+      scheduleSettle();
+    });
   }
 
   function step(delta: number) {
     const nextIndex = Math.min(
       values.length - 1,
-      Math.max(0, selectedIndex + delta),
+      Math.max(0, activeIndexRef.current + delta),
     );
-    select(values[nextIndex], true);
+    select(values[nextIndex]);
+  }
+
+  function handleTypedDigit(digit: string) {
+    typedRef.current = `${typedRef.current}${digit}`.slice(-2);
+    if (typedTimerRef.current !== null) {
+      window.clearTimeout(typedTimerRef.current);
+    }
+    typedTimerRef.current = window.setTimeout(() => {
+      typedRef.current = "";
+      typedTimerRef.current = null;
+    }, TIME_TYPE_RESET);
+    const next = resolveTypedTime(values, typedRef.current);
+    if (next) select(next);
   }
 
   return (
-    <div className="relative h-[200px] w-16 select-none">
+    <div
+      className="relative w-16 select-none"
+      style={{ height: TIME_WHEEL_HEIGHT }}
+    >
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-1 top-1/2 h-10 -translate-y-1/2 rounded-md bg-red-50/60 ring-1 ring-inset ring-[#EAE4DA]"
@@ -698,19 +849,24 @@ function TimeWheel({
         ref={listRef}
         role="listbox"
         aria-label={label}
+        aria-orientation="vertical"
         tabIndex={0}
         onScroll={handleScroll}
+        onWheel={() => {
+          programmaticRef.current = false;
+        }}
         onKeyDown={(event) => {
-          if (event.key === "ArrowUp") {
+          if (event.key === "ArrowUp" || event.key === "ArrowDown") {
             event.preventDefault();
-            step(-1);
+            step(event.key === "ArrowUp" ? -1 : 1);
+            return;
           }
-          if (event.key === "ArrowDown") {
+          if (/^[0-9]$/.test(event.key)) {
             event.preventDefault();
-            step(1);
+            handleTypedDigit(event.key);
           }
         }}
-        className="relative z-10 h-full snap-y snap-mandatory overflow-y-auto overscroll-contain text-center outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="relative z-10 h-full snap-y snap-proximity overflow-y-auto overscroll-contain rounded-md text-center outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-200 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
       >
         <li
           role="presentation"
@@ -718,14 +874,14 @@ function TimeWheel({
           style={{ height: TIME_WHEEL_PAD }}
         />
         {values.map((item, index) => {
-          const distance = Math.abs(index - selectedIndex);
+          const distance = Math.abs(index - activeIndex);
           return (
             <li
               key={item}
               role="option"
-              aria-selected={item === value}
-              onClick={() => select(item, true)}
-              className={`flex h-10 snap-center cursor-pointer items-center justify-center tabular-nums transition-all duration-150 ${
+              aria-selected={index === activeIndex}
+              onClick={() => select(item)}
+              className={`flex h-10 snap-center cursor-pointer items-center justify-center tabular-nums transition-colors duration-150 ${
                 distance === 0
                   ? "text-lg font-semibold text-[var(--rams-charcoal)]"
                   : distance === 1
@@ -966,11 +1122,13 @@ function CustomDatePicker({
   label,
   value,
   onChange,
+  min,
 }: {
   id: string;
   label: string;
   value: string;
   onChange: (next: string) => void;
+  min?: string;
 }) {
   const todayKey = toDateInput(new Date());
   const selectedDate = parseDateValue(value);
@@ -1062,6 +1220,7 @@ function CustomDatePicker({
   }
 
   function selectDay(next: string) {
+    if (min && next < min) return;
     onChange(next);
     closePicker(true);
   }
@@ -1178,10 +1337,12 @@ function CustomDatePicker({
             {days.map((day) => {
               const isSelected = day.key === value;
               const isToday = day.key === todayKey;
+              const isDisabled = Boolean(min && day.key < min);
               return (
                 <button
                   key={day.key}
                   type="button"
+                  disabled={isDisabled}
                   aria-label={day.date.toLocaleDateString("en-US", {
                     weekday: "long",
                     month: "long",
@@ -1192,13 +1353,15 @@ function CustomDatePicker({
                   aria-current={isToday ? "date" : undefined}
                   onClick={() => selectDay(day.key)}
                   className={`flex h-9 w-9 items-center justify-center rounded-full text-sm tabular-nums transition-colors duration-150 ${
-                    isSelected
-                      ? "bg-[var(--rams-red)] font-semibold text-white"
-                      : isToday
-                        ? "font-semibold text-[var(--rams-red)] ring-1 ring-inset ring-[var(--rams-red)] hover:bg-red-50"
-                        : day.inMonth
-                          ? "text-[var(--rams-charcoal)] hover:bg-[#F4F1EA]"
-                          : "text-[#B8B1A8] hover:bg-[#F7F5F0]"
+                    isDisabled
+                      ? "cursor-not-allowed text-[#CFC9BF]"
+                      : isSelected
+                        ? "bg-[var(--rams-red)] font-semibold text-white"
+                        : isToday
+                          ? "font-semibold text-[var(--rams-red)] ring-1 ring-inset ring-[var(--rams-red)] hover:bg-red-50"
+                          : day.inMonth
+                            ? "text-[var(--rams-charcoal)] hover:bg-[#F4F1EA]"
+                            : "text-[#B8B1A8] hover:bg-[#F7F5F0]"
                   }`}
                 >
                   {day.day}
@@ -1289,8 +1452,28 @@ export default function MeetingForm({
     timesComplete && start && end && end.getTime() > start.getTime()
       ? formatDurationCompact(start, end)
       : "";
+  const recurrencePreview =
+    !id &&
+    form.recurrenceFrequency !== "NONE" &&
+    start &&
+    end &&
+    end.getTime() > start.getTime()
+      ? previewRecurringMeetings(
+          start,
+          end,
+          form.recurrenceFrequency,
+          form.repeatUntil,
+        )
+      : null;
   const participantKey = form.participantIds.join(",");
   const picKey = form.primaryPicId;
+  const conflictRecurrence =
+    !id && form.recurrenceFrequency !== "NONE" && form.repeatUntil
+      ? {
+          frequency: form.recurrenceFrequency,
+          until: form.repeatUntil,
+        }
+      : null;
 
   useEffect(() => {
     let cancelled = false;
@@ -1312,6 +1495,9 @@ export default function MeetingForm({
           endAt: endIso,
           picIds: conflictPicIds,
           participantIds: participantKey ? participantKey.split(",") : [],
+          ...(conflictRecurrence
+            ? { recurrence: conflictRecurrence }
+            : {}),
           ...(id ? { excludeId: id } : {}),
         })
           .then((result) => {
@@ -1331,10 +1517,41 @@ export default function MeetingForm({
       window.clearTimeout(kickoff);
       if (debounceTimer !== undefined) window.clearTimeout(debounceTimer);
     };
-  }, [startIso, endIso, participantKey, picKey, id]);
+  }, [
+    startIso,
+    endIso,
+    participantKey,
+    picKey,
+    id,
+    conflictRecurrence?.frequency,
+    conflictRecurrence?.until,
+  ]);
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  function updateRecurrenceFrequency(frequency: RecurrenceFrequencyInput) {
+    setForm((current) => ({
+      ...current,
+      recurrenceFrequency: frequency,
+      repeatUntil:
+        frequency === "NONE"
+          ? ""
+          : current.repeatUntil ||
+            defaultRepeatUntil(current.date, frequency),
+    }));
+  }
+
+  function updateDate(date: string) {
+    setForm((current) => ({
+      ...current,
+      date,
+      repeatUntil:
+        current.recurrenceFrequency !== "NONE" && !current.repeatUntil
+          ? defaultRepeatUntil(date, current.recurrenceFrequency)
+          : current.repeatUntil,
+    }));
   }
 
   const internalUsers = users.filter((entry) => entry.role !== "ALUMNI");
@@ -1396,6 +1613,24 @@ export default function MeetingForm({
       return;
     }
 
+    let recurrenceInput: MeetingRecurrenceInput | undefined;
+    if (!id && form.recurrenceFrequency !== "NONE") {
+      const preview = previewRecurringMeetings(
+        startAt,
+        endAt,
+        form.recurrenceFrequency,
+        form.repeatUntil,
+      );
+      if (preview.error) {
+        notifyError(preview.error);
+        return;
+      }
+      recurrenceInput = {
+        frequency: form.recurrenceFrequency,
+        until: form.repeatUntil,
+      };
+    }
+
     const picIds = form.primaryPicId ? [form.primaryPicId] : [];
     const hasExistingPicAssignment = Boolean(initialFormState?.primaryPicId);
     const picAssignmentChanged =
@@ -1429,6 +1664,7 @@ export default function MeetingForm({
           meetingLink: meetingLink || null,
           primaryPicId: form.primaryPicId,
           picIds,
+          ...(recurrenceInput ? { recurrence: recurrenceInput } : {}),
         };
         result = await createMeeting(input);
       } else {
@@ -1508,6 +1744,12 @@ export default function MeetingForm({
             Set the agenda, invite registered accounts, and choose the time.
           </p>
         </div>
+
+        {id && meeting?.recurrenceGroupId && (
+          <div className="mt-5 rounded-lg border border-[#DDD6C9] bg-[#FBFAF7] px-4 py-3 text-xs leading-5 text-[#6B6A64]">
+            Part of a recurring series. Changes apply to this meeting only.
+          </div>
+        )}
 
         <form onSubmit={submit} noValidate className="mt-7 space-y-5">
           <section className={`${PANEL} px-6 py-6`}>
@@ -1605,7 +1847,7 @@ export default function MeetingForm({
                       id="meeting-date"
                       label="Date"
                       value={form.date}
-                      onChange={(date) => update("date", date)}
+                      onChange={updateDate}
                     />
                   </Field>
 
@@ -1652,6 +1894,89 @@ export default function MeetingForm({
                   </p>
                 )}
               </div>
+
+              {!id && (
+                <div className="rounded-lg border border-[#EDE8DE] bg-[#FBFAF7] px-4 py-4">
+                  <div
+                    className={`grid grid-cols-1 gap-4 ${
+                      form.recurrenceFrequency === "NONE"
+                        ? ""
+                        : "md:grid-cols-2"
+                    }`}
+                  >
+                    <Field label="Repeat" htmlFor="meeting-repeat">
+                      <CustomSelect
+                        id="meeting-repeat"
+                        value={form.recurrenceFrequency}
+                        onChange={(next) =>
+                          updateRecurrenceFrequency(
+                            next as RecurrenceFrequencyInput,
+                          )
+                        }
+                        options={[
+                          { value: "NONE", label: "Does not repeat" },
+                          { value: "WEEKLY", label: "Weekly" },
+                          { value: "MONTHLY", label: "Monthly" },
+                        ]}
+                      />
+                    </Field>
+
+                    {form.recurrenceFrequency !== "NONE" && (
+                      <Field
+                        label="Repeat until"
+                        htmlFor="meeting-repeat-until"
+                      >
+                        <CustomDatePicker
+                          id="meeting-repeat-until"
+                          label="Repeat until"
+                          value={form.repeatUntil}
+                          onChange={(next) => update("repeatUntil", next)}
+                          min={form.date}
+                        />
+                      </Field>
+                    )}
+                  </div>
+
+                  {recurrencePreview &&
+                    (recurrencePreview.error ? (
+                      <p
+                        className="mt-3 text-xs font-semibold text-red-700"
+                        role="alert"
+                      >
+                        {recurrencePreview.error}
+                      </p>
+                    ) : recurrencePreview.count > 0 ? (
+                      <p
+                        className="mt-3 text-xs leading-5 text-[#6B6A64]"
+                        aria-live="polite"
+                      >
+                        Creates{" "}
+                        <span className="font-semibold text-[var(--rams-charcoal)]">
+                          {recurrencePreview.count}
+                        </span>{" "}
+                        {recurrenceFrequencyLabel(
+                          form.recurrenceFrequency,
+                        ).toLowerCase()}{" "}
+                        meeting
+                        {recurrencePreview.count === 1 ? "" : "s"} from{" "}
+                        <span className="font-semibold text-[var(--rams-charcoal)]">
+                          {formatRecurrenceDate(
+                            recurrencePreview.occurrences[0].startAt,
+                          )}
+                        </span>{" "}
+                        to{" "}
+                        <span className="font-semibold text-[var(--rams-charcoal)]">
+                          {formatRecurrenceDate(
+                            recurrencePreview.occurrences[
+                              recurrencePreview.occurrences.length - 1
+                            ].startAt,
+                          )}
+                        </span>
+                        .
+                      </p>
+                    ) : null)}
+                </div>
+              )}
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <Field label="Mode" htmlFor="meeting-mode">

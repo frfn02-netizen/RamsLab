@@ -1,5 +1,10 @@
 import { z } from "zod";
 import { isSafeHttpUrl } from "../../lib/url-security.js";
+import {
+  RECURRENCE_UNTIL_MESSAGE,
+  dateKeyInMeetingTimeZone,
+  parseDateKey,
+} from "./meeting.recurrence.js";
 import { MEETING_MODES } from "./meeting.types.js";
 
 const objectId = z
@@ -17,6 +22,23 @@ const meetingLink = z
   .optional();
 
 const meetingMode = z.enum(MEETING_MODES);
+
+const recurrenceFrequency = z.enum(["NONE", "WEEKLY", "MONTHLY"]);
+
+const recurrenceUntil = z
+  .string()
+  .trim()
+  .refine(
+    (value) => parseDateKey(value) !== null,
+    "Repeat until date must use YYYY-MM-DD",
+  );
+
+const recurrence = z
+  .object({
+    frequency: recurrenceFrequency,
+    until: recurrenceUntil.nullable().optional(),
+  })
+  .default({ frequency: "NONE" });
 
 /**
  * Client/organization is optional. Empty or whitespace-only input is
@@ -96,6 +118,7 @@ const meetingFields = {
   manualInternalParticipants: manualInternalParticipantsCreate,
   meetingLink,
   additionalReminderEmails,
+  recurrence,
 };
 
 export const createMeetingSchema = z
@@ -129,6 +152,24 @@ export const createMeetingSchema = z
         path: ["picIds"],
         message: "PIC list contains duplicate IDs",
       });
+    }
+
+    if (meeting.recurrence.frequency !== "NONE") {
+      if (!meeting.recurrence.until) {
+        context.addIssue({
+          code: "custom",
+          path: ["recurrence", "until"],
+          message: "Repeat until date is required",
+        });
+      } else if (
+        meeting.recurrence.until < dateKeyInMeetingTimeZone(meeting.startAt)
+      ) {
+        context.addIssue({
+          code: "custom",
+          path: ["recurrence", "until"],
+          message: RECURRENCE_UNTIL_MESSAGE,
+        });
+      }
     }
   });
 
@@ -187,6 +228,12 @@ export const conflictCheckSchema = z
     picIds: z.array(objectId).max(10).default([]),
     participantIds: z.array(objectId).max(100).default([]),
     excludeId: objectId.optional(),
+    recurrence: z
+      .object({
+        frequency: recurrenceFrequency,
+        until: recurrenceUntil.nullable().optional(),
+      })
+      .optional(),
   })
   .superRefine((meeting, context) => {
     const uniquePicIds = new Set(meeting.picIds);
@@ -196,6 +243,23 @@ export const conflictCheckSchema = z
         path: ["picIds"],
         message: "PIC list contains duplicate IDs",
       });
+    }
+    if (meeting.recurrence && meeting.recurrence.frequency !== "NONE") {
+      if (!meeting.recurrence.until) {
+        context.addIssue({
+          code: "custom",
+          path: ["recurrence", "until"],
+          message: "Repeat until date is required",
+        });
+      } else if (
+        meeting.recurrence.until < dateKeyInMeetingTimeZone(meeting.startAt)
+      ) {
+        context.addIssue({
+          code: "custom",
+          path: ["recurrence", "until"],
+          message: RECURRENCE_UNTIL_MESSAGE,
+        });
+      }
     }
   });
 

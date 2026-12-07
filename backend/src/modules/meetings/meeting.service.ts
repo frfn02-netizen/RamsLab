@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { HttpError } from "../../middlewares/error.middleware.js";
 import { SECURITY_LIMITS } from "../../config/security.js";
@@ -12,7 +13,9 @@ import type { UserDirectoryEntry } from "../users/user.types.js";
 import {
   cancelMeeting as cancelMeetingRecord,
   createMeeting as createMeetingRecord,
+  createMeetingSeries as createMeetingSeriesRecord,
   deleteMeeting as deleteMeetingRecord,
+  deleteMeetingsByRecurrenceGroup,
   findMeetingById,
   findMeetingsForAgenda,
   findMeetingsForCalendar,
@@ -27,6 +30,21 @@ import type {
   CreateMeetingInput,
   UpdateMeetingInput,
 } from "./meeting.schema.js";
+import {
+  MAX_RECURRENCE_INSTANCES,
+  RECURRENCE_LIMIT_MESSAGE,
+  RECURRENCE_UNTIL_MESSAGE,
+  generateRecurringMeetingDates,
+  type MeetingOccurrence,
+  type MeetingRecurrenceRule,
+} from "./meeting.recurrence.js";
+
+export {
+  MAX_RECURRENCE_INSTANCES,
+  RECURRENCE_LIMIT_MESSAGE,
+  RECURRENCE_UNTIL_MESSAGE,
+  generateRecurringMeetingDates,
+};
 import type {
   Meeting,
   MeetingCalendarCreator,
@@ -360,6 +378,8 @@ function serialize(
     manualInternalParticipants: meeting.manualInternalParticipants ?? [],
     meetingLink: meeting.meetingLink ?? null,
     additionalReminderEmails: meeting.additionalReminderEmails ?? [],
+    recurrenceGroupId: meeting.recurrenceGroupId ?? null,
+    recurrenceRule: meeting.recurrenceRule ?? null,
     status: getMeetingStatus(meeting),
     cancelledAt: meeting.cancelledAt?.toISOString() ?? null,
     cancelledBy: meeting.cancelledBy?.toString() ?? null,
@@ -419,6 +439,8 @@ function serializeCalendar(
     mode: meeting.mode ?? null,
     location: meeting.location?.trim() || null,
     involvesHighlightedUser: meetingInvolvesHighlightedUser(meeting),
+    recurrenceGroupId: meeting.recurrenceGroupId ?? null,
+    recurrenceRule: meeting.recurrenceRule ?? null,
     ...(primaryPic?.displayName
       ? { primaryPicName: primaryPic.displayName }
       : {}),
@@ -483,28 +505,94 @@ function assertCanCreateMeeting(actor: JwtPayload) {
   }
 }
 
-async function computeConflicts(options: {
+export type MeetingConflictRecurrence = {
+  frequency: "NONE" | "WEEKLY" | "MONTHLY";
+  until?: string | null;
+};
+
+/**
+ * Expands a create/conflict-check request into the concrete time windows that
+ * must be free. Recurring series are materialized, so every occurrence window
+ * is checked, not only the first date.
+ */
+export function conflictWindowsForMeeting(input: {
   startAt: Date;
   endAt: Date;
+  recurrence?: MeetingConflictRecurrence;
+}): MeetingOccurrence[] {
+  assertMeetingWindow(input.startAt, input.endAt);
+
+  const frequency = input.recurrence?.frequency ?? "NONE";
+  if (frequency === "NONE") {
+    return [{ startAt: input.startAt, endAt: input.endAt }];
+  }
+
+  const until = input.recurrence?.until?.trim();
+  if (!until) {
+    throw new HttpError(400, "Repeat until date is required");
+  }
+
+  return generateRecurringMeetingDates(input.startAt, input.endAt, {
+    frequency,
+    until,
+  });
+}
+
+function meetingsOverlappingWindows(
+  meetings: Meeting[],
+  windows: MeetingOccurrence[],
+): Meeting[] {
+  return meetings.filter((meeting) =>
+    windows.some(
+      (window) =>
+        meeting.startAt.getTime() < window.endAt.getTime() &&
+        meeting.endAt.getTime() > window.startAt.getTime(),
+    ),
+  );
+}
+
+async function computeConflictsForWindows(options: {
+  windows: MeetingOccurrence[];
   creatorId: ObjectId;
   picIds: ObjectId[];
   participantIds: ObjectId[];
   actor: JwtPayload;
   excludeId?: string;
 }): Promise<MeetingConflict[]> {
-  assertMeetingWindow(options.startAt, options.endAt);
+  if (options.windows.length === 0) return [];
+
+  for (const window of options.windows) {
+    assertMeetingWindow(window.startAt, window.endAt);
+  }
+
+  let rangeStart = options.windows[0]!.startAt;
+  let rangeEnd = options.windows[0]!.endAt;
+  for (const window of options.windows) {
+    if (window.startAt.getTime() < rangeStart.getTime()) {
+      rangeStart = window.startAt;
+    }
+    if (window.endAt.getTime() > rangeEnd.getTime()) {
+      rangeEnd = window.endAt;
+    }
+  }
 
   const userIds = uniqueObjectIds([
     options.creatorId,
     ...options.picIds,
     ...options.participantIds,
   ]);
-  const overlaps = await findOverlappingMeetings({
-    startAt: options.startAt,
-    endAt: options.endAt,
-    userIds,
-    excludeId: options.excludeId,
-  });
+  // One wide query covers the whole series, then each candidate is matched
+  // against the individual occurrence windows so gaps between them do not
+  // produce false conflicts.
+  const overlaps = meetingsOverlappingWindows(
+    await findOverlappingMeetings({
+      startAt: rangeStart,
+      endAt: rangeEnd,
+      userIds,
+      excludeId: options.excludeId,
+    }),
+    options.windows,
+  );
   if (overlaps.length === 0) return [];
 
   const visibleOverlaps = overlaps.filter((meeting) =>
@@ -530,6 +618,25 @@ async function computeConflicts(options: {
   }
 
   return conflicts;
+}
+
+async function computeConflicts(options: {
+  startAt: Date;
+  endAt: Date;
+  creatorId: ObjectId;
+  picIds: ObjectId[];
+  participantIds: ObjectId[];
+  actor: JwtPayload;
+  excludeId?: string;
+}): Promise<MeetingConflict[]> {
+  return computeConflictsForWindows({
+    windows: [{ startAt: options.startAt, endAt: options.endAt }],
+    creatorId: options.creatorId,
+    picIds: options.picIds,
+    participantIds: options.participantIds,
+    actor: options.actor,
+    excludeId: options.excludeId,
+  });
 }
 
 function normalizePicIds(ids: string[]): ObjectId[] {
@@ -714,22 +821,74 @@ export async function createMeeting(
     manualParticipants.manualInternalParticipants;
   await assertValidParticipants(manualParticipants.participantIds);
 
-  const conflicts = await computeConflicts({
-    startAt: normalizedInput.startAt,
-    endAt: normalizedInput.endAt,
+  const recurrence = normalizedInput.recurrence ?? {
+    frequency: "NONE" as const,
+  };
+  let rule: MeetingRecurrenceRule | null = null;
+  let occurrences: MeetingOccurrence[] | null = null;
+  if (recurrence.frequency !== "NONE") {
+    if (!recurrence.until) {
+      throw new HttpError(400, "Repeat until date is required");
+    }
+    rule = { frequency: recurrence.frequency, until: recurrence.until };
+    occurrences = generateRecurringMeetingDates(
+      normalizedInput.startAt,
+      normalizedInput.endAt,
+      rule,
+    );
+  }
+
+  // Validate the whole series up front so a collision in any later occurrence
+  // is surfaced before the documents are materialized.
+  const conflicts = await computeConflictsForWindows({
+    windows:
+      occurrences ??
+      conflictWindowsForMeeting({
+        startAt: normalizedInput.startAt,
+        endAt: normalizedInput.endAt,
+      }),
     creatorId,
     picIds,
     participantIds: manualParticipants.participantIds,
     actor,
   });
 
-  const meeting = await createMeetingRecord(
+  if (!occurrences || !rule) {
+    const meeting = await createMeetingRecord(
+      normalizedInput,
+      creatorId,
+      manualParticipants.participantIds,
+    );
+    const [response] = await hydrate([meeting], actor);
+    return {
+      meeting: response,
+      conflicts,
+      recurrence: { groupId: null, occurrenceCount: 1 },
+    };
+  }
+
+  const recurrenceGroupId = randomUUID();
+  const meetings = await createMeetingSeriesRecord(
     normalizedInput,
     creatorId,
     manualParticipants.participantIds,
+    occurrences,
+    recurrenceGroupId,
+    rule,
   );
-  const [response] = await hydrate([meeting], actor);
-  return { meeting: response, conflicts };
+  const primary = meetings[0];
+  if (!primary) {
+    throw new HttpError(500, "Failed to create recurring meetings");
+  }
+  const [response] = await hydrate([primary], actor);
+  return {
+    meeting: response,
+    conflicts,
+    recurrence: {
+      groupId: recurrenceGroupId,
+      occurrenceCount: meetings.length,
+    },
+  };
 }
 
 export async function updateMeeting(
@@ -919,13 +1078,28 @@ export async function cancelMeeting(
   return response;
 }
 
-export async function deleteMeeting(id: string, actor: JwtPayload) {
+export type MeetingDeleteScope = "single" | "series";
+
+export async function deleteMeeting(
+  id: string,
+  actor: JwtPayload,
+  scope: MeetingDeleteScope = "single",
+): Promise<number> {
   const existing = await findMeetingById(id);
   if (!existing) throw new HttpError(404, "Meeting not found");
   assertCanDelete(existing, actor);
 
+  if (scope === "series" && existing.recurrenceGroupId) {
+    const deleted = await deleteMeetingsByRecurrenceGroup(
+      existing.recurrenceGroupId,
+    );
+    if (deleted === 0) throw new HttpError(404, "Meeting not found");
+    return deleted;
+  }
+
   const deleted = await deleteMeetingRecord(id);
   if (!deleted) throw new HttpError(404, "Meeting not found");
+  return 1;
 }
 
 export async function checkConflicts(
@@ -950,9 +1124,14 @@ export async function checkConflicts(
   const picIds = normalizePicIds(input.picIds ?? []);
   await assertValidPics(picIds);
 
-  return computeConflicts({
+  const windows = conflictWindowsForMeeting({
     startAt: input.startAt,
     endAt: input.endAt,
+    recurrence: input.recurrence,
+  });
+
+  return computeConflictsForWindows({
+    windows,
     creatorId,
     picIds,
     participantIds,

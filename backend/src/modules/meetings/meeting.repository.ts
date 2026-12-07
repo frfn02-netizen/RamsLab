@@ -5,6 +5,10 @@ import type {
   CreateMeetingInput,
   UpdateMeetingInput,
 } from "./meeting.schema.js";
+import type {
+  MeetingOccurrence,
+  MeetingRecurrenceRule,
+} from "./meeting.recurrence.js";
 import type { Meeting } from "./meeting.types.js";
 
 const MEETINGS_COLLECTION = "meetings";
@@ -115,12 +119,18 @@ export async function findOverlappingMeetings(options: {
     .toArray();
 }
 
-export async function createMeeting(
+function buildMeetingDocument(
   input: CreateMeetingInput,
   creatorId: ObjectId,
   participantIds: ObjectId[],
-): Promise<Meeting> {
-  const now = new Date();
+  options: {
+    startAt: Date;
+    endAt: Date;
+    recurrenceGroupId: string | null;
+    recurrenceRule: MeetingRecurrenceRule | null;
+    now: Date;
+  },
+): Meeting {
   const primaryPicId = input.primaryPicId
     ? toObjectId(input.primaryPicId)
     : null;
@@ -128,14 +138,14 @@ export async function createMeeting(
     .map(toObjectId)
     .filter((id): id is ObjectId => id !== null);
 
-  const meeting: Meeting = {
+  return {
     title: input.title,
     description: input.description,
     clientName: input.clientName ?? null,
     mode: input.mode,
     location: input.location ?? null,
-    startAt: input.startAt,
-    endAt: input.endAt,
+    startAt: options.startAt,
+    endAt: options.endAt,
     createdBy: creatorId,
     primaryPicId: primaryPicId ?? undefined,
     picIds: picIds.length > 0 ? picIds : undefined,
@@ -143,11 +153,56 @@ export async function createMeeting(
     manualInternalParticipants: input.manualInternalParticipants ?? [],
     meetingLink: input.meetingLink ?? null,
     additionalReminderEmails: input.additionalReminderEmails ?? [],
-    createdAt: now,
-    updatedAt: now,
+    recurrenceGroupId: options.recurrenceGroupId,
+    recurrenceRule: options.recurrenceRule,
+    createdAt: options.now,
+    updatedAt: options.now,
   };
+}
+
+export async function createMeeting(
+  input: CreateMeetingInput,
+  creatorId: ObjectId,
+  participantIds: ObjectId[],
+): Promise<Meeting> {
+  const meeting = buildMeetingDocument(input, creatorId, participantIds, {
+    startAt: input.startAt,
+    endAt: input.endAt,
+    recurrenceGroupId: null,
+    recurrenceRule: null,
+    now: new Date(),
+  });
   const result = await getMeetingsCollection().insertOne(meeting);
   return { ...meeting, _id: result.insertedId };
+}
+
+/**
+ * Inserts every materialized occurrence in one batch so a series cannot be
+ * created halfway through a request.
+ */
+export async function createMeetingSeries(
+  input: CreateMeetingInput,
+  creatorId: ObjectId,
+  participantIds: ObjectId[],
+  occurrences: MeetingOccurrence[],
+  recurrenceGroupId: string,
+  recurrenceRule: MeetingRecurrenceRule,
+): Promise<Meeting[]> {
+  const now = new Date();
+  const documents = occurrences.map((occurrence) =>
+    buildMeetingDocument(input, creatorId, participantIds, {
+      startAt: occurrence.startAt,
+      endAt: occurrence.endAt,
+      recurrenceGroupId,
+      recurrenceRule,
+      now,
+    }),
+  );
+  const result = await getMeetingsCollection().insertMany(documents);
+  return documents.map((document, index) => ({
+    ...document,
+    _id: result.insertedIds[index],
+  }));
 }
 
 export async function updateMeeting(
@@ -246,4 +301,13 @@ export async function deleteMeeting(id: string): Promise<boolean> {
   if (!objectId) return false;
   const result = await getMeetingsCollection().deleteOne({ _id: objectId });
   return result.deletedCount === 1;
+}
+
+export async function deleteMeetingsByRecurrenceGroup(
+  recurrenceGroupId: string,
+): Promise<number> {
+  const result = await getMeetingsCollection().deleteMany({
+    recurrenceGroupId,
+  });
+  return result.deletedCount;
 }

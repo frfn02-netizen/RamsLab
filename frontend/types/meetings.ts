@@ -11,6 +11,21 @@ export const MEETING_STATUSES = [
 ] as const;
 export type MeetingStatus = (typeof MEETING_STATUSES)[number];
 
+export const RECURRENCE_FREQUENCIES = ["WEEKLY", "MONTHLY"] as const;
+export type RecurrenceFrequency = (typeof RECURRENCE_FREQUENCIES)[number];
+export type RecurrenceFrequencyInput = "NONE" | RecurrenceFrequency;
+
+export interface MeetingRecurrenceRule {
+  frequency: RecurrenceFrequency;
+  /** Normalized ISO calendar date, `YYYY-MM-DD`. */
+  until: string;
+}
+
+export interface MeetingRecurrenceInput {
+  frequency: RecurrenceFrequencyInput;
+  until?: string | null;
+}
+
 export interface MeetingUserSummary {
   id: string;
   displayName?: string;
@@ -37,6 +52,8 @@ export interface Meeting {
   manualInternalParticipants?: string[];
   meetingLink: string | null;
   additionalReminderEmails?: string[];
+  recurrenceGroupId?: string | null;
+  recurrenceRule?: MeetingRecurrenceRule | null;
   status?: MeetingStatus;
   cancelledAt?: string | null;
   cancelledBy?: string | null;
@@ -70,6 +87,8 @@ export interface MeetingCalendarEvent {
   meetingLink?: string | null;
   primaryPicName?: string;
   involvesHighlightedUser?: boolean;
+  recurrenceGroupId?: string | null;
+  recurrenceRule?: MeetingRecurrenceRule | null;
 }
 
 export interface MeetingAgendaPagination {
@@ -107,6 +126,7 @@ export interface MeetingInput {
   manualInternalParticipants?: string[];
   meetingLink: string | null;
   additionalReminderEmails?: string[];
+  recurrence?: MeetingRecurrenceInput;
 }
 
 export type MeetingUpdateInput = Partial<MeetingInput> & {
@@ -116,6 +136,10 @@ export type MeetingUpdateInput = Partial<MeetingInput> & {
 export interface MeetingSaveResult {
   meeting: Meeting;
   conflicts: MeetingConflict[];
+  recurrence?: {
+    groupId: string | null;
+    occurrenceCount: number;
+  };
 }
 
 export interface UserDirectoryEntry {

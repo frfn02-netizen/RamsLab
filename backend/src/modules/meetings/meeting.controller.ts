@@ -17,6 +17,7 @@ import {
   getMeetingCalendar,
   getMeetings,
   updateMeeting,
+  type MeetingDeleteScope,
 } from "./meeting.service.js";
 
 function fail(res: Response, error: unknown, fallback: string) {
@@ -144,10 +145,29 @@ export async function cancelMeetingController(req: Request, res: Response) {
   }
 }
 
+function parseDeleteScope(value: unknown): MeetingDeleteScope {
+  if (value === undefined || value === "" || value === "single") {
+    return "single";
+  }
+  if (value === "series") return "series";
+  throw new HttpError(400, "Invalid delete scope");
+}
+
 export async function deleteMeetingController(req: Request, res: Response) {
   try {
-    await deleteMeeting(req.params.id as string, req.user!);
-    return res.json({ success: true, message: "Meeting deleted successfully" });
+    const deleted = await deleteMeeting(
+      req.params.id as string,
+      req.user!,
+      parseDeleteScope(req.query.scope),
+    );
+    return res.json({
+      success: true,
+      message:
+        deleted > 1
+          ? `${deleted} recurring meetings deleted successfully`
+          : "Meeting deleted successfully",
+      data: { deletedCount: deleted },
+    });
   } catch (error) {
     return fail(res, error, "Failed to delete meeting");
   }

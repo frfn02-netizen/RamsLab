@@ -1,5 +1,6 @@
 import { ObjectId } from "mongodb";
 import type { UserRole } from "../users/user.types.js";
+import type { MeetingRecurrenceRule } from "./meeting.recurrence.js";
 
 export const MEETING_MODES = ["OFFLINE", "ONLINE"] as const;
 export type MeetingMode = (typeof MEETING_MODES)[number];
@@ -49,6 +50,9 @@ export interface Meeting {
   meetingLink: string | null;
   /** Extra reminder recipients without internal accounts. Email channel only. */
   additionalReminderEmails?: string[];
+  /** Shared across every materialized instance of a recurring series. */
+  recurrenceGroupId?: string | null;
+  recurrenceRule?: MeetingRecurrenceRule | null;
   cancelledAt?: Date;
   cancelledBy?: ObjectId;
   cancellationReason?: string;
@@ -83,6 +87,8 @@ export interface MeetingResponse {
   manualInternalParticipants: string[];
   meetingLink: string | null;
   additionalReminderEmails: string[];
+  recurrenceGroupId: string | null;
+  recurrenceRule: MeetingRecurrenceRule | null;
   status: MeetingStatus;
   cancelledAt: string | null;
   cancelledBy: string | null;
@@ -115,6 +121,8 @@ export interface MeetingCalendarResponse {
   location?: string | null;
   primaryPicName?: string;
   involvesHighlightedUser?: boolean;
+  recurrenceGroupId?: string | null;
+  recurrenceRule?: MeetingRecurrenceRule | null;
 }
 
 export interface MeetingConflict {

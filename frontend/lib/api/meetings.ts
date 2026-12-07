@@ -64,10 +64,15 @@ export const cancelMeeting = (id: string, reason?: string) =>
     body: JSON.stringify(reason?.trim() ? { reason: reason.trim() } : {}),
   });
 
-export const deleteMeeting = async (id: string) => {
-  await apiRequestWithMeta(`/meetings/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-  });
+export const deleteMeeting = async (
+  id: string,
+  scope: "single" | "series" = "single",
+) => {
+  const query = scope === "series" ? "?scope=series" : "";
+  await apiRequestWithMeta(
+    `/meetings/${encodeURIComponent(id)}${query}`,
+    { method: "DELETE" },
+  );
 };
 
 export const checkMeetingConflicts = (input: {
@@ -76,6 +81,10 @@ export const checkMeetingConflicts = (input: {
   picIds?: string[];
   participantIds: string[];
   excludeId?: string;
+  recurrence?: {
+    frequency: "NONE" | "WEEKLY" | "MONTHLY";
+    until?: string | null;
+  };
 }) =>
   apiRequest<MeetingConflict[]>("/meetings/conflicts/check", {
     method: "POST",

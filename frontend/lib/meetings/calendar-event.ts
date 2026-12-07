@@ -27,5 +27,7 @@ export function meetingToCalendarEvent(meeting: Meeting): MeetingCalendarEvent {
       ? { primaryPicName: primaryPic.displayName }
       : {}),
     involvesHighlightedUser: meeting.involvesHighlightedUser,
+    recurrenceGroupId: meeting.recurrenceGroupId ?? null,
+    recurrenceRule: meeting.recurrenceRule ?? null,
   };
 }

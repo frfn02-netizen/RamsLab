@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "@/components/providers/auth-providers";
 import MeetingHighlightBadge from "@/components/meetings-workspace/meeting-highlight-badge";
+import MeetingRecurrenceBadge from "@/components/meetings-workspace/meeting-recurrence-badge";
 import { Button, ErrorState, LinkButton } from "@/components/ui";
 import { Skeleton } from "@/components/skeletons";
 import { getUserFacingError } from "@/lib/api/errors";
@@ -23,6 +24,11 @@ import {
   startOfDay,
 } from "@/lib/meetings/calendar";
 import { meetingModeAriaLabel, meetingModeLabel } from "@/lib/meetings/mode";
+import {
+  clearViewedMonth,
+  readViewedMonth,
+  storeViewedMonth,
+} from "@/lib/meetings/month-view-storage";
 import { meetingPlaceSummary } from "@/lib/meetings/venue";
 import { meetingToCalendarEvent } from "@/lib/meetings/calendar-event";
 import { canCreateMeetings } from "@/lib/authz";
@@ -165,6 +171,11 @@ function UpcomingMeetingsCard({
                   >
                     {meeting.title}
                   </p>
+                  {meeting.recurrenceRule && (
+                    <div className="mt-1.5">
+                      <MeetingRecurrenceBadge rule={meeting.recurrenceRule} />
+                    </div>
+                  )}
                   <p className="mt-1 text-xs leading-5 text-stone-500">
                     <span className="tabular-nums">
                       {formatHighlightDay(meeting.startAt)} ·{" "}
@@ -256,6 +267,16 @@ export default function MeetingsPage({
   const [reloadKey, setReloadKey] = useState(0);
   const [nowMs] = useState(() => Date.now());
 
+  // Restore the month the user was viewing before they opened a meeting, so a
+  // delete returns them to that month instead of the real-world current month.
+  useEffect(() => {
+    const stored = readViewedMonth(basePath);
+    if (!stored) return;
+    const restored = new Date(stored.year, stored.month, 1);
+    setCursor(restored);
+    setSelectedDate(restored);
+  }, [basePath]);
+
   useEffect(() => {
     let cancelled = false;
     const timer = window.setTimeout(() => {
@@ -319,12 +340,14 @@ export default function MeetingsPage({
     const next = new Date(cursor.getFullYear(), cursor.getMonth() + delta, 1);
     setCursor(next);
     setSelectedDate(next);
+    storeViewedMonth(basePath, next.getFullYear(), next.getMonth());
   }
 
   function goToToday() {
     const now = startOfDay(new Date());
     setCursor(new Date(now.getFullYear(), now.getMonth(), 1));
     setSelectedDate(now);
+    clearViewedMonth(basePath);
   }
 
   return (
@@ -702,6 +725,14 @@ export default function MeetingsPage({
                                   {meeting.title}
                                 </p>
 
+                                {meeting.recurrenceRule && (
+                                  <div className="mt-1.5">
+                                    <MeetingRecurrenceBadge
+                                      rule={meeting.recurrenceRule}
+                                    />
+                                  </div>
+                                )}
+
                                 <p className="mt-1.5 flex min-w-0 items-center gap-1.5 overflow-hidden text-xs leading-5 text-stone-500">
                                   <span className="min-w-0 truncate font-medium text-stone-700">
                                     {meeting.clientName?.trim() ||
@@ -769,6 +800,13 @@ export default function MeetingsPage({
                                 <p className="mt-1.5 text-sm font-semibold leading-snug text-stone-900">
                                   {meeting.title}
                                 </p>
+                                {meeting.recurrenceRule && (
+                                  <div className="mt-1.5">
+                                    <MeetingRecurrenceBadge
+                                      rule={meeting.recurrenceRule}
+                                    />
+                                  </div>
+                                )}
                                 <p className="mt-1 text-xs leading-5 text-stone-500">
                                   Details are not shared for this meeting.
                                 </p>

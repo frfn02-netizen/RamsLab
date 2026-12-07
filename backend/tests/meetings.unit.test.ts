@@ -6,8 +6,12 @@ import {
   updateMeetingSchema,
 } from "../src/modules/meetings/meeting.schema.js";
 import {
+  MAX_RECURRENCE_INSTANCES,
+  RECURRENCE_LIMIT_MESSAGE,
+  RECURRENCE_UNTIL_MESSAGE,
   assertMeetingNotEnded,
   assertMeetingWindow,
+  generateRecurringMeetingDates,
   getMeetingStatus,
 } from "../src/modules/meetings/meeting.service.js";
 
@@ -238,6 +242,138 @@ describe("meeting schema", () => {
         endAt: "2030-01-01T10:00:00.000Z",
       }).success,
     ).toBe(true);
+  });
+
+  it("accepts a recurring series in a conflict check with a repeat until date", () => {
+    const bounds = {
+      startAt: "2030-01-01T09:00:00.000Z",
+      endAt: "2030-01-01T10:00:00.000Z",
+      picIds: [USER_ID],
+    };
+
+    expect(
+      conflictCheckSchema.safeParse({
+        ...bounds,
+        recurrence: { frequency: "WEEKLY" },
+      }).success,
+    ).toBe(false);
+
+    const parsed = conflictCheckSchema.parse({
+      ...bounds,
+      recurrence: { frequency: "MONTHLY", until: "2030-04-01" },
+    });
+    expect(parsed.recurrence).toEqual({
+      frequency: "MONTHLY",
+      until: "2030-04-01",
+    });
+  });
+
+  it("defaults recurrence to a standalone meeting", () => {
+    const parsed = createMeetingSchema.parse({
+      ...BASE_CREATE,
+      title: "One-off",
+    });
+
+    expect(parsed.recurrence).toEqual({ frequency: "NONE" });
+  });
+
+  it("requires a repeat until date for weekly and monthly meetings", () => {
+    expect(
+      createMeetingSchema.safeParse({
+        ...BASE_CREATE,
+        title: "Weekly without until",
+        recurrence: { frequency: "WEEKLY" },
+      }).success,
+    ).toBe(false);
+
+    expect(
+      createMeetingSchema.safeParse({
+        ...BASE_CREATE,
+        title: "Weekly with until",
+        recurrence: { frequency: "WEEKLY", until: "2030-02-01" },
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects a repeat until date before the meeting start date", () => {
+    expect(
+      createMeetingSchema.safeParse({
+        ...BASE_CREATE,
+        title: "Invalid repeat window",
+        recurrence: { frequency: "MONTHLY", until: "2029-12-31" },
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("recurring meeting dates", () => {
+  it("generates weekly occurrences across month boundaries", () => {
+    const occurrences = generateRecurringMeetingDates(
+      new Date("2030-01-29T02:00:00.000Z"),
+      new Date("2030-01-29T03:00:00.000Z"),
+      { frequency: "WEEKLY", until: "2030-02-19" },
+    );
+
+    expect(occurrences.map((item) => item.startAt.toISOString())).toEqual([
+      "2030-01-29T02:00:00.000Z",
+      "2030-02-05T02:00:00.000Z",
+      "2030-02-12T02:00:00.000Z",
+      "2030-02-19T02:00:00.000Z",
+    ]);
+    for (const occurrence of occurrences) {
+      expect(
+        occurrence.endAt.getTime() - occurrence.startAt.getTime(),
+      ).toBe(60 * 60 * 1000);
+    }
+  });
+
+  it("clamps monthly occurrences to the end of shorter months", () => {
+    const occurrences = generateRecurringMeetingDates(
+      new Date("2030-01-31T02:00:00.000Z"),
+      new Date("2030-01-31T03:00:00.000Z"),
+      { frequency: "MONTHLY", until: "2030-04-30" },
+    );
+
+    expect(occurrences.map((item) => item.startAt.toISOString())).toEqual([
+      "2030-01-31T02:00:00.000Z",
+      "2030-02-28T02:00:00.000Z",
+      "2030-03-31T02:00:00.000Z",
+      "2030-04-30T02:00:00.000Z",
+    ]);
+  });
+
+  it("rejects a series with more than the maximum number of occurrences", () => {
+    expect(() =>
+      generateRecurringMeetingDates(
+        new Date("2030-01-01T02:00:00.000Z"),
+        new Date("2030-01-01T03:00:00.000Z"),
+        { frequency: "WEEKLY", until: "2030-12-31" },
+      ),
+    ).toThrow(RECURRENCE_LIMIT_MESSAGE);
+
+    const exactlyAtCap = generateRecurringMeetingDates(
+      new Date("2030-01-01T02:00:00.000Z"),
+      new Date("2030-01-01T03:00:00.000Z"),
+      {
+        frequency: "WEEKLY",
+        until: new Date(
+          Date.UTC(2030, 0, 1) + (MAX_RECURRENCE_INSTANCES - 1) * 7 * 86_400_000,
+        )
+          .toISOString()
+          .slice(0, 10),
+      },
+    );
+    expect(exactlyAtCap).toHaveLength(MAX_RECURRENCE_INSTANCES);
+  });
+
+  it("rejects a repeat until date before the first occurrence", () => {
+    expect(() =>
+      generateRecurringMeetingDates(
+        new Date("2030-01-10T02:00:00.000Z"),
+        new Date("2030-01-10T03:00:00.000Z"),
+        { frequency: "WEEKLY", until: "2030-01-01" },
+      ),
+    ).toThrow(RECURRENCE_UNTIL_MESSAGE);
   });
 });
 

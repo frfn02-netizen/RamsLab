@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import DashboardMeetingsPage from "@/app/(internal)/dashboard/meetings/page";
 import DashboardMeetingsCalendarPage from "@/app/(internal)/dashboard/meetings/calendar/page";
+import DashboardMeetingDetailPage from "@/app/(internal)/dashboard/meetings/[id]/page";
 import MeetingsOverview from "@/components/meetings-workspace/overview";
 import MeetingsWorkspaceGuard from "@/components/meetings-workspace/workspace-guard";
 import MeetingsWorkspaceShell from "@/components/meetings-workspace/workspace-shell";
@@ -37,6 +38,7 @@ const state = vi.hoisted(() => ({
   getMeetingAgenda: vi.fn(),
   getMeetingCalendar: vi.fn(),
   getMeeting: vi.fn(),
+  deleteMeeting: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -76,7 +78,7 @@ vi.mock("@/lib/api/meetings", () => ({
   getMeeting: state.getMeeting,
   createMeeting: vi.fn(),
   updateMeeting: vi.fn(),
-  deleteMeeting: vi.fn(),
+  deleteMeeting: state.deleteMeeting,
   checkMeetingConflicts: vi.fn(),
   getUserDirectory: vi.fn(),
 }));
@@ -112,6 +114,7 @@ function navLinks() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.sessionStorage.clear();
   state.pathname = "/meetings";
   state.status = "authenticated";
   state.user = {
@@ -916,5 +919,53 @@ describe("meeting calendar", () => {
       "href",
       expect.stringMatching(/^\/dashboard\/meetings\/new/),
     );
+  });
+
+  it("keeps the viewed month after deleting a meeting from a future month", async () => {
+    const today = new Date();
+    const futureMonth = new Date(today.getFullYear(), today.getMonth() + 3, 1);
+    const futureMonthLabel = futureMonth.toLocaleDateString(undefined, {
+      month: "long",
+      year: "numeric",
+    });
+
+    const calendar = render(<DashboardMeetingsCalendarPage />);
+    await screen.findByLabelText("Month calendar");
+
+    const nextMonth = screen.getByRole("button", { name: "Show next month" });
+    fireEvent.click(nextMonth);
+    fireEvent.click(nextMonth);
+    fireEvent.click(nextMonth);
+
+    expect(
+      await screen.findByRole("heading", { name: futureMonthLabel }),
+    ).toBeInTheDocument();
+    calendar.unmount();
+
+    state.getMeeting.mockResolvedValue(makeMeeting({}));
+    state.deleteMeeting.mockResolvedValue(undefined);
+    const detail = render(
+      await DashboardMeetingDetailPage({
+        params: Promise.resolve({ id: "meeting-1" }),
+      }),
+    );
+    await screen.findByRole("heading", { name: "Weekly sync" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete meeting" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Delete",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(state.deleteMeeting).toHaveBeenCalledWith("meeting-1"),
+    );
+    detail.unmount();
+
+    render(<DashboardMeetingsCalendarPage />);
+    expect(
+      await screen.findByRole("heading", { name: futureMonthLabel }),
+    ).toBeInTheDocument();
   });
 });

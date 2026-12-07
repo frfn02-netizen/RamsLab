@@ -8,6 +8,7 @@ import DeleteConfirmationModal from "@/components/dashboard/delete-confirmation-
 import { Initials } from "@/components/meetings-workspace/day-chip";
 import MeetingHighlightBadge from "@/components/meetings-workspace/meeting-highlight-badge";
 import MeetingModeBadge from "@/components/meetings-workspace/meeting-mode-badge";
+import MeetingRecurrenceBadge from "@/components/meetings-workspace/meeting-recurrence-badge";
 import { useToast } from "@/components/providers/toast-providers";
 import { Badge, Button, ErrorState } from "@/components/ui";
 import { DetailSkeleton } from "@/components/skeletons";
@@ -18,6 +19,10 @@ import {
   getMeeting,
 } from "@/lib/api/meetings";
 import { formatTimeRange } from "@/lib/meetings/calendar";
+import {
+  formatRecurrenceDate,
+  recurrenceFrequencyLabel,
+} from "@/lib/meetings/recurrence";
 import { safeHttpUrl } from "@/lib/meetings/mode";
 import { getMeetingStatus, meetingStatusLabel } from "@/lib/meetings/status";
 import type { Meeting, MeetingUserSummary } from "@/types/meetings";
@@ -205,12 +210,26 @@ export default function MeetingDetail({
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, [confirmingCancel]);
 
-  async function remove() {
+  useEffect(() => {
+    if (!confirmingDelete) return;
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape" && !deleting) setConfirmingDelete(false);
+    }
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [confirmingDelete, deleting]);
+
+  async function remove(scope: "single" | "series" = "single") {
     if (!meeting) return;
     setDeleting(true);
     try {
-      await deleteMeeting(meeting._id);
-      success("Meeting deleted.");
+      if (scope === "series") {
+        await deleteMeeting(meeting._id, "series");
+        success("Recurring series deleted.");
+      } else {
+        await deleteMeeting(meeting._id);
+        success("Meeting deleted.");
+      }
       router.push(basePath);
     } catch (reason) {
       notifyError(getUserFacingError(reason));
@@ -341,6 +360,7 @@ export default function MeetingDetail({
                 <MeetingHighlightBadge
                   involvesHighlightedUser={meeting.involvesHighlightedUser}
                 />
+                <MeetingRecurrenceBadge rule={meeting.recurrenceRule} />
               </div>
             </header>
 
@@ -517,6 +537,20 @@ export default function MeetingDetail({
                     {durationLabel(meeting.startAt, meeting.endAt)}
                   </dd>
                 </div>
+                {meeting.recurrenceRule && (
+                  <div className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-4 py-3.5">
+                    <dt className="text-sm text-[#5F5A54]">Recurrence</dt>
+                    <dd className="text-sm font-medium text-[var(--rams-charcoal)]">
+                      {recurrenceFrequencyLabel(
+                        meeting.recurrenceRule.frequency,
+                      )}
+                      , until{" "}
+                      {formatRecurrenceDate(
+                        new Date(`${meeting.recurrenceRule.until}T00:00:00`),
+                      )}
+                    </dd>
+                  </div>
+                )}
                 {meeting.mode !== "ONLINE" && (
                   <div className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-4 py-3.5">
                     <dt className="text-sm text-[#5F5A54]">
@@ -721,15 +755,65 @@ export default function MeetingDetail({
         </div>
       )}
 
-      {confirmingDelete && (
-        <DeleteConfirmationModal
-          personType="meeting"
-          personName={meeting.title}
-          deleting={deleting}
-          onCancel={() => setConfirmingDelete(false)}
-          onConfirm={() => void remove()}
-        />
-      )}
+      {confirmingDelete &&
+        (meeting.recurrenceGroupId ? (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-5"
+            role="presentation"
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="delete-series-title"
+              className="w-full max-w-md rounded-xl border border-[#E3DED7] bg-white p-6 shadow-[0_18px_50px_rgba(31,35,40,0.18)]"
+            >
+              <h2
+                id="delete-series-title"
+                className="text-lg font-semibold text-[var(--rams-charcoal)]"
+              >
+                Delete recurring meeting?
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-[#5F5A54]">
+                This meeting belongs to a recurring series. Choose whether to
+                remove only this date or every meeting in the series.
+              </p>
+              <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-end">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={deleting}
+                  onClick={() => setConfirmingDelete(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  disabled={deleting}
+                  onClick={() => void remove("single")}
+                >
+                  {deleting ? "Deleting..." : "Delete this meeting only"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  disabled={deleting}
+                  onClick={() => void remove("series")}
+                >
+                  Delete entire series
+                </Button>
+              </div>
+            </section>
+          </div>
+        ) : (
+          <DeleteConfirmationModal
+            personType="meeting"
+            personName={meeting.title}
+            deleting={deleting}
+            onCancel={() => setConfirmingDelete(false)}
+            onConfirm={() => void remove("single")}
+          />
+        ))}
     </div>
   );
 }
