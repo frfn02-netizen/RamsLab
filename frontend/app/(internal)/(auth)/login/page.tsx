@@ -45,10 +45,10 @@ function LoginContent() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#F6F5F2] sm:p-6 lg:p-8">
+    <main className="flex min-h-screen items-center justify-center bg-[#F6F5F2] p-4 sm:p-6 lg:p-8">
       <div className="w-full max-w-6xl overflow-hidden bg-white sm:rounded-[28px] sm:border sm:border-slate-200/70 sm:p-3 sm:shadow-[0_20px_60px_-15px_rgba(15,23,42,0.08)] lg:p-4">
         <div className="grid lg:grid-cols-[1.05fr_1fr]">
-          <section className="relative isolate min-h-[23rem] overflow-hidden bg-[var(--navy)] text-white sm:min-h-[27rem] sm:rounded-[22px] lg:min-h-[40rem]">
+          <section className="relative isolate hidden min-h-[23rem] overflow-hidden bg-[var(--navy)] text-white sm:min-h-[27rem] sm:rounded-[22px] lg:flex lg:min-h-[40rem]">
             <Image
               src={assetPath("/assets/vessel.jpeg")}
               alt="Marine engineering research vessel"
@@ -61,7 +61,7 @@ function LoginContent() {
               className="absolute inset-0 bg-gradient-to-br from-[#071625]/95 via-[#0b2038]/88 to-[#12324f]/70"
               aria-hidden="true"
             />
-            <div className="relative z-10 flex min-h-[23rem] flex-col justify-between p-8 sm:min-h-[27rem] lg:min-h-[40rem] lg:p-10">
+            <div className="relative z-10 flex min-h-[23rem] w-full flex-col justify-between p-8 sm:min-h-[27rem] lg:min-h-[40rem] lg:p-10">
               <div className="hero-entrance">
                 <div className="inline-flex rounded-2xl bg-white/95 p-2 shadow-sm backdrop-blur">
                   <div className="relative h-16 w-16 sm:h-20 sm:w-20">

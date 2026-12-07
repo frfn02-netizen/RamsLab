@@ -77,6 +77,20 @@ describe("login page", () => {
     expect(screen.getByText("Authorized users only")).toBeInTheDocument();
   });
 
+  it("keeps only the centered form card on mobile viewports", () => {
+    const { container } = render(<LoginPage />);
+
+    const main = container.querySelector("main") as HTMLElement;
+    expect(main.className).toContain("min-h-screen");
+    expect(main.className).toContain("items-center");
+    expect(main.className).toContain("justify-center");
+    expect(main.className).toContain("p-4");
+
+    const hero = container.querySelector("section") as HTMLElement;
+    expect(hero.className).toContain("hidden");
+    expect(hero.className).toContain("lg:flex");
+  });
+
   it("toggles password visibility without losing the value", () => {
     render(<LoginPage />);
 
