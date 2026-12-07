@@ -154,7 +154,7 @@ function MeetingLinkRow({ href, title }: { href: string; title: string }) {
   }
 
   return (
-    <div className="mt-2 flex min-w-0 max-w-full items-center gap-2">
+    <div className="flex min-w-0 max-w-full items-center gap-2">
       <a
         href={href}
         target="_blank"
@@ -267,30 +267,30 @@ function UpcomingMeetingCard({
         {meeting.title}
       </h3>
 
-      {link && <MeetingLinkRow href={link} title={meeting.title} />}
+      <div className="mt-2 min-h-[28px]">
+        {link && <MeetingLinkRow href={link} title={meeting.title} />}
+      </div>
 
-      <div className="mt-auto flex flex-wrap items-end justify-between gap-2 border-t border-stone-100 pt-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      <div className="mt-auto">
+        <p className="flex min-w-0 items-center gap-1.5 pb-2.5 text-[11px] text-stone-500">
+          <span className="shrink-0">Client:</span>
+          <span className="truncate font-semibold text-stone-700">{client}</span>
+        </p>
+        <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
           <MetaPill>
-            <span className="text-stone-500">Mode:</span>
-            <span className="min-w-0 truncate font-semibold text-stone-800">
+            <span className="shrink-0 text-stone-500">Mode:</span>
+            <span className="min-w-0 max-w-[160px] truncate font-semibold text-stone-800">
               {meetingPlaceSummary(meeting)}
             </span>
           </MetaPill>
-          <MetaPill>
-            <span className="text-stone-500">Client:</span>
-            <span className="min-w-0 truncate font-semibold text-stone-800">
-              {client}
-            </span>
-          </MetaPill>
+          <Link
+            href={`${basePath}/${meeting._id}`}
+            className="group inline-flex shrink-0 items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-stone-600 transition hover:border-stone-300 hover:bg-stone-50 hover:text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rams-red)] focus-visible:ring-offset-2"
+          >
+            View Details
+            <ChevronIcon />
+          </Link>
         </div>
-        <Link
-          href={`${basePath}/${meeting._id}`}
-          className="group inline-flex shrink-0 items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-stone-600 transition hover:border-stone-300 hover:bg-stone-50 hover:text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rams-red)] focus-visible:ring-offset-2"
-        >
-          View Details
-          <ChevronIcon />
-        </Link>
       </div>
     </article>
   );
@@ -376,8 +376,8 @@ export default function MeetingsOverview({
 
   return (
     <div className="min-h-full bg-[#FAF8F5]">
-      <div className="space-y-4 px-5 py-4 sm:px-7 lg:px-10 lg:py-5">
-        <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0 space-y-4 px-5 py-4 sm:px-7 lg:px-10 lg:py-5">
+        <header className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h1 className="font-display text-[1.5rem] font-semibold leading-tight tracking-[-0.03em] text-[var(--rams-charcoal)] sm:text-[1.65rem]">
             {meetingGreeting(user?.fullName)}
           </h1>
@@ -400,7 +400,7 @@ export default function MeetingsOverview({
         <section
           aria-labelledby="upcoming-meetings-heading"
           aria-busy={loading}
-          className="space-y-3"
+          className="min-w-0 space-y-3"
         >
           <div className="flex items-baseline justify-between gap-2">
             <h2
@@ -462,7 +462,7 @@ export default function MeetingsOverview({
 
         <section
           aria-labelledby="meetings-schedule-heading"
-          className="space-y-3"
+          className="min-w-0 space-y-3"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2
@@ -476,7 +476,7 @@ export default function MeetingsOverview({
               className="flex items-center gap-2 text-xs font-medium text-stone-500"
             >
               <span className="whitespace-nowrap tabular-nums">
-                {loading ? "…" : summary.thisMonth} this month
+                {loading ? "…" : summary.thisMonth} left this month
               </span>
               <span className="text-stone-300" aria-hidden="true">
                 ·

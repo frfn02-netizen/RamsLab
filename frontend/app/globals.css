@@ -62,6 +62,7 @@ textarea:disabled {
 }
 html {
   scroll-behavior: auto;
+  scrollbar-gutter: stable;
 }
 body {
   margin: 0;

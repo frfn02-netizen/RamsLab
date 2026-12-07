@@ -500,6 +500,16 @@ describe("meetings workspace overview", () => {
       "Second sync",
     ]);
     expect(within(cards[0]).getByText("Live now")).toBeInTheDocument();
+    expect(
+      within(section).getAllByRole("link", { name: /View Details/i }),
+    ).toHaveLength(3);
+    for (const card of cards) {
+      const action = within(card).getByRole("link", {
+        name: /View Details/i,
+      });
+      expect(action).toHaveClass("shrink-0");
+      expect(card.querySelector(".border-t")).not.toBeNull();
+    }
     expect(within(section).queryByText("Fourth sync")).not.toBeInTheDocument();
     expect(
       within(section).queryByText("Cancelled sync"),
@@ -693,13 +703,23 @@ describe("meetings workspace overview", () => {
 
     const calendar = await screen.findByLabelText("Month calendar");
     const layout = calendar.parentElement as HTMLElement;
-    expect(layout.className).toContain("lg:grid-cols-[minmax(0,1fr)_320px]");
+    expect(layout.className).toContain(
+      "lg:grid-cols-[minmax(0,1fr)_360px]",
+    );
+    expect(layout.className).toContain("grid-cols-1");
     expect(layout.className).toContain("items-start");
+    expect(calendar.className).toContain("min-w-0");
 
     const highlights = await screen.findByRole("complementary", {
-      name: "Upcoming meeting highlights",
+      name: "Selected day agenda",
     });
     expect(layout).toContainElement(highlights);
+    expect(highlights.className).toContain("min-w-0");
+    expect(highlights.className).toContain("max-w-full");
+
+    const agendaPanel = highlights.firstElementChild as HTMLElement;
+    expect(agendaPanel.className).toContain("lg:max-h-[530px]");
+    expect(agendaPanel.className).toContain("overflow-hidden");
 
     const dayButton = screen
       .getAllByRole("button")
@@ -715,34 +735,58 @@ describe("meetings workspace overview", () => {
     expect(selected?.className).toContain("border-red-200");
   });
 
-  it("lists upcoming meetings in a single unified card with divided rows", async () => {
-    const start = new Date(Date.now() + 2 * 60 * 60 * 1000);
-    const end = new Date(start.getTime() + 60 * 60 * 1000);
+  it("shows the selected day agenda and switches when another date is clicked", async () => {
+    const today = new Date();
+    const at = (dayOffset: number, hour: number) =>
+      new Date(
+        today.getFullYear(),
+        today.getMonth(),
+        today.getDate() + dayOffset,
+        hour,
+        0,
+        0,
+      ).toISOString();
+    const tomorrow = new Date(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate() + 1,
+    );
 
     state.getMeetingAgenda.mockResolvedValue({
       items: [
         makeCalendarEvent({
-          _id: "highlight-1",
-          title: "First highlight",
-          canViewDetails: true,
-          status: "UPCOMING",
-          clientName: "Client One",
-          mode: "OFFLINE",
-          location: "Room 4",
-          primaryPicName: "Pak Dhimas",
-          startAt: start.toISOString(),
-          endAt: end.toISOString(),
-        }),
-        makeCalendarEvent({
-          _id: "highlight-2",
-          title: "Second highlight",
+          _id: "today-2",
+          title: "Second today",
           canViewDetails: true,
           status: "UPCOMING",
           clientName: "Client Two",
           mode: "ONLINE",
           location: null,
-          startAt: new Date(start.getTime() + 2 * 60 * 60 * 1000).toISOString(),
-          endAt: new Date(start.getTime() + 3 * 60 * 60 * 1000).toISOString(),
+          meetingLink: "https://meet.google.com/abc-defg-hij",
+          startAt: at(0, 11),
+          endAt: at(0, 12),
+        }),
+        makeCalendarEvent({
+          _id: "today-1",
+          title: "First today",
+          canViewDetails: true,
+          status: "UPCOMING",
+          clientName: "Client One",
+          mode: "OFFLINE",
+          location: "Room 4",
+          startAt: at(0, 9),
+          endAt: at(0, 10),
+        }),
+        makeCalendarEvent({
+          _id: "tomorrow-1",
+          title: "Tomorrow planning",
+          canViewDetails: true,
+          status: "UPCOMING",
+          clientName: "Client Three",
+          mode: "OFFLINE",
+          location: "Room 7",
+          startAt: at(1, 9),
+          endAt: at(1, 10),
         }),
       ],
       pagination: { limit: 200, offset: 0, hasMore: false, nextOffset: null },
@@ -750,42 +794,59 @@ describe("meetings workspace overview", () => {
 
     render(<MeetingsOverview />);
 
-    const highlights = await screen.findByRole("complementary", {
-      name: "Upcoming meeting highlights",
+    const agenda = await screen.findByRole("complementary", {
+      name: "Selected day agenda",
     });
+    await waitFor(() =>
+      expect(within(agenda).getAllByRole("listitem")).toHaveLength(2),
+    );
+
+    expect(within(agenda).getByText(/^Today · /)).toBeInTheDocument();
+    expect(within(agenda).getByText("2 meetings")).toBeInTheDocument();
+
+    const agendaList = agenda.querySelector("ul") as HTMLElement;
+    expect(agendaList.className).toContain("min-h-0");
+    expect(agendaList.className).toContain("flex-1");
+    expect(agendaList.className).toContain("overflow-y-auto");
+
+    const todayItems = within(agenda).getAllByRole("listitem");
+    expect(within(todayItems[0]).getByText("First today")).toBeInTheDocument();
+    expect(within(todayItems[1]).getByText("Second today")).toBeInTheDocument();
+    expect(within(agenda).getByText("Room 4")).toBeInTheDocument();
+    expect(within(agenda).getByText("Offline")).toBeInTheDocument();
+    expect(
+      within(agenda).getByRole("link", {
+        name: /meet\.google\.com\/abc-defg-hij/i,
+      }),
+    ).toHaveAttribute("href", "https://meet.google.com/abc-defg-hij");
+
+    expect(
+      within(agenda).getAllByRole("link", { name: /View Details/i }),
+    ).toHaveLength(2);
+    expect(
+      screen.getAllByRole("heading", { name: "Upcoming meetings" }),
+    ).toHaveLength(1);
+
+    const tomorrowLabel = tomorrow.toLocaleDateString(undefined, {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: `${tomorrowLabel}, 1 meeting` }),
+    );
 
     await waitFor(() =>
       expect(
-        within(highlights).getByText("First highlight"),
+        within(agenda).getByText("Tomorrow planning"),
       ).toBeInTheDocument(),
     );
+    expect(within(agenda).getByText("1 meeting")).toBeInTheDocument();
+    expect(within(agenda).queryByText("First today")).not.toBeInTheDocument();
     expect(
-      within(highlights).getByText("Second highlight"),
-    ).toBeInTheDocument();
-    expect(
-      within(highlights).getByText("Upcoming meetings"),
-    ).toBeInTheDocument();
-    expect(within(highlights).getAllByRole("listitem")).toHaveLength(2);
-
-    const card = highlights.firstElementChild as HTMLElement;
-    expect(card.className).toContain("rounded-2xl");
-    expect(card.className).toContain("bg-white");
-    expect(card.querySelector(".divide-y")).not.toBeNull();
-    expect(card.querySelector(".bg-emerald-50\\/60")).toBeNull();
-    expect(card.querySelector(".bg-indigo-50\\/60")).toBeNull();
-
-    expect(
-      within(highlights).getByText("Offline · Room 4"),
-    ).toBeInTheDocument();
-    expect(within(highlights).getByText("Online")).toBeInTheDocument();
-    expect(within(highlights).getAllByText("Scheduled")).toHaveLength(2);
-
-    const [firstAction, secondAction] = within(highlights).getAllByRole(
-      "link",
-      { name: /View Details/i },
-    );
-    expect(firstAction).toHaveAttribute("href", "/meetings/highlight-1");
-    expect(secondAction).toHaveAttribute("href", "/meetings/highlight-2");
+      within(agenda).getByRole("link", { name: /View Details/i }),
+    ).toHaveAttribute("href", "/meetings/tomorrow-1");
 
     const emptyDay = screen
       .getAllByRole("button")
@@ -799,11 +860,11 @@ describe("meetings workspace overview", () => {
 
     await waitFor(() =>
       expect(
-        within(highlights).getByText("No meetings on this day"),
+        within(agenda).getByText("No meetings scheduled on this date"),
       ).toBeInTheDocument(),
     );
     expect(
-      within(highlights).getByRole("link", { name: "Schedule for this day" }),
+      within(agenda).getByRole("link", { name: "+ Schedule on this day" }),
     ).toHaveAttribute("href", expect.stringMatching(/^\/meetings\/new\?date=/));
   });
 
@@ -825,7 +886,7 @@ describe("meetings workspace overview", () => {
 
     const summary = screen.getByLabelText("Meeting summary");
     await waitFor(() =>
-      expect(within(summary).getByText("0 this month")).toBeInTheDocument(),
+      expect(within(summary).getByText("0 left this month")).toBeInTheDocument(),
     );
     expect(within(summary).getByText("1 upcoming")).toBeInTheDocument();
     expect(
