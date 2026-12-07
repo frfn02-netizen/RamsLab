@@ -7,6 +7,24 @@ export function isSafeHttpUrl(value: string): boolean {
   }
 }
 
+/**
+ * Meeting links must point at a routable host. Bare single-label names such as
+ * `https://gmeet/` are almost always typos, so they are rejected alongside
+ * unsafe schemes. IPv4 and bracketed IPv6 literals remain valid.
+ */
+export function isSafeMeetingUrl(value: string): boolean {
+  if (!isSafeHttpUrl(value)) return false;
+
+  try {
+    const hostname = new URL(value).hostname.toLowerCase();
+    if (!hostname) return false;
+    if (hostname.startsWith("[") && hostname.endsWith("]")) return true;
+    return hostname.includes(".");
+  } catch {
+    return false;
+  }
+}
+
 export function isSafeLinkedInUrl(value: string): boolean {
   if (!isSafeHttpUrl(value)) return false;
 

@@ -1,4 +1,4 @@
-import { meetingModeLabel, safeHttpUrl } from "./mode";
+import { meetingModeLabel } from "./mode";
 
 export function meetingPlaceSummary(meeting: {
   mode?: "ONLINE" | "OFFLINE" | null;
@@ -12,17 +12,7 @@ export function meetingPlaceSummary(meeting: {
     return room ? `${mode} · ${room}` : mode;
   }
 
-  if (meeting.mode === "ONLINE") {
-    const link = safeHttpUrl(meeting.meetingLink);
-    if (!link) return mode;
-
-    try {
-      const host = new URL(link).hostname.replace(/^www\./, "");
-      return host ? `${mode} · ${host}` : mode;
-    } catch {
-      return mode;
-    }
-  }
-
+  // Online meetings show the mode only; the join link has its own row so the
+  // footer never repeats raw URL text.
   return mode;
 }

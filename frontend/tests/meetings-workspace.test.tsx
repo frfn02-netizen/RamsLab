@@ -430,27 +430,55 @@ describe("meetings workspace overview", () => {
     );
   });
 
-  it("highlights the next upcoming meeting in the spotlight card", async () => {
+  it("renders up to three nearest meetings with ongoing meetings first", async () => {
+    const now = Date.now();
+    const at = (minutes: number) =>
+      new Date(now + minutes * 60_000).toISOString();
+
     state.getMeetingAgenda.mockResolvedValue({
       items: [
         makeMeeting({
-          _id: "past",
-          title: "Kickoff",
-          canViewDetails: true,
-          startAt: "2020-01-10T09:00:00.000Z",
-          endAt: "2020-01-10T10:00:00.000Z",
+          _id: "third",
+          title: "Third sync",
+          startAt: at(240),
+          endAt: at(300),
         }),
         makeMeeting({
-          _id: "later",
-          title: "Design review",
-          canViewDetails: true,
-          startAt: "2031-03-05T09:00:00.000Z",
-          endAt: "2031-03-05T10:00:00.000Z",
+          _id: "first",
+          title: "First sync",
+          startAt: at(60),
+          endAt: at(120),
         }),
         makeMeeting({
-          _id: "next",
-          title: "Weekly sync",
-          canViewDetails: true,
+          _id: "fourth",
+          title: "Fourth sync",
+          startAt: at(360),
+          endAt: at(420),
+        }),
+        makeMeeting({
+          _id: "cancelled",
+          title: "Cancelled sync",
+          status: "CANCELLED",
+          startAt: at(-10),
+          endAt: at(30),
+        }),
+        makeMeeting({
+          _id: "ended",
+          title: "Ended sync",
+          startAt: at(-120),
+          endAt: at(-60),
+        }),
+        makeMeeting({
+          _id: "second",
+          title: "Second sync",
+          startAt: at(180),
+          endAt: at(240),
+        }),
+        makeMeeting({
+          _id: "ongoing",
+          title: "Live standup",
+          startAt: at(-30),
+          endAt: at(30),
         }),
       ],
       pagination: { limit: 200, offset: 0, hasMore: false, nextOffset: null },
@@ -458,23 +486,188 @@ describe("meetings workspace overview", () => {
 
     render(<MeetingsOverview />);
 
-    const spotlight = await screen.findByRole("region", {
-      name: /next meeting/i,
+    const section = await screen.findByRole("region", {
+      name: /upcoming meetings/i,
     });
     await waitFor(() =>
-      expect(within(spotlight).getByText("Weekly sync")).toBeInTheDocument(),
+      expect(within(section).getAllByRole("article")).toHaveLength(3),
     );
-    expect(within(spotlight).queryByText("Kickoff")).not.toBeInTheDocument();
+
+    const cards = within(section).getAllByRole("article");
+    expect(cards.map((card) => card.getAttribute("aria-label"))).toEqual([
+      "Live standup",
+      "First sync",
+      "Second sync",
+    ]);
+    expect(within(cards[0]).getByText("Live now")).toBeInTheDocument();
+    expect(within(section).queryByText("Fourth sync")).not.toBeInTheDocument();
     expect(
-      within(spotlight).getByRole("link", { name: /View Details/i }),
-    ).toHaveAttribute("href", "/meetings/next");
-    expect(state.getMeetings).not.toHaveBeenCalled();
-    expect(
-      screen.queryByRole("region", { name: "Upcoming meetings" }),
+      within(section).queryByText("Cancelled sync"),
     ).not.toBeInTheDocument();
+    expect(within(section).queryByText("Ended sync")).not.toBeInTheDocument();
+    expect(state.getMeetings).not.toHaveBeenCalled();
     expect(
       screen.queryByRole("region", { name: "Recent meetings" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("keeps the upcoming cards anchored while the calendar browses another month", async () => {
+    state.getMeetingAgenda.mockResolvedValue({
+      items: [
+        makeMeeting({
+          _id: "anchor",
+          title: "Anchor sync",
+          startAt: "2031-03-01T09:00:00.000Z",
+          endAt: "2031-03-01T10:00:00.000Z",
+        }),
+      ],
+      pagination: { limit: 200, offset: 0, hasMore: false, nextOffset: null },
+    });
+
+    render(<MeetingsOverview />);
+
+    const section = await screen.findByRole("region", {
+      name: /upcoming meetings/i,
+    });
+    await waitFor(() =>
+      expect(within(section).getByText("Anchor sync")).toBeInTheDocument(),
+    );
+
+    const nextMonth = await screen.findByRole("button", {
+      name: "Show next month",
+    });
+    fireEvent.click(nextMonth);
+    fireEvent.click(nextMonth);
+
+    const target = new Date();
+    target.setDate(1);
+    target.setMonth(target.getMonth() + 2);
+    const targetLabel = target.toLocaleDateString(undefined, {
+      month: "long",
+      year: "numeric",
+    });
+
+    expect(
+      await screen.findByRole("heading", { name: targetLabel }),
+    ).toBeInTheDocument();
+    expect(within(section).getByText("Anchor sync")).toBeInTheDocument();
+  });
+
+  it("renders a link beneath each online title and hides malformed links", async () => {
+    const href = "https://meet.google.com/abc-defg-hij";
+    state.getMeetingAgenda.mockResolvedValue({
+      items: [
+        makeMeeting({
+          _id: "online",
+          title: "Online sync",
+          mode: "ONLINE",
+          meetingLink: href,
+        }),
+        makeMeeting({
+          _id: "malformed",
+          title: "Broken sync",
+          mode: "ONLINE",
+          meetingLink: "https://gmeet/",
+        }),
+        makeMeeting({
+          _id: "offline",
+          title: "Offline sync",
+          mode: "OFFLINE",
+          meetingLink: null,
+        }),
+      ],
+      pagination: { limit: 200, offset: 0, hasMore: false, nextOffset: null },
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    render(<MeetingsOverview />);
+
+    const section = await screen.findByRole("region", {
+      name: /upcoming meetings/i,
+    });
+    await waitFor(() =>
+      expect(within(section).getAllByRole("article")).toHaveLength(3),
+    );
+
+    const online = within(section).getByRole("article", { name: "Online sync" });
+    const heading = within(online).getByRole("heading", {
+      name: "Online sync",
+    });
+    const link = within(online).getByRole("link", {
+      name: /meet\.google\.com\/abc-defg-hij/i,
+    });
+
+    expect(link).toHaveAttribute("href", href);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(
+      heading.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    const malformed = within(section).getByRole("article", {
+      name: "Broken sync",
+    });
+    expect(
+      within(malformed).queryByRole("button", { name: /copy meeting link/i }),
+    ).not.toBeInTheDocument();
+    expect(within(malformed).queryByText(/gmeet/i)).not.toBeInTheDocument();
+
+    const offline = within(section).getByRole("article", {
+      name: "Offline sync",
+    });
+    expect(
+      within(offline).queryByRole("button", { name: /copy meeting link/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(offline).queryByRole("link", { name: /meet\.google|gmeet/i }),
+    ).not.toBeInTheDocument();
+    expect(within(offline).queryByText(/no link/i)).not.toBeInTheDocument();
+
+    fireEvent.click(
+      within(online).getByRole("button", { name: /copy meeting link/i }),
+    );
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(href));
+    expect(within(online).getByText("Copied")).toBeInTheDocument();
+  });
+
+  it("renders only the cards that exist when fewer than three meetings remain", async () => {
+    state.getMeetingAgenda.mockResolvedValue({
+      items: [
+        makeMeeting({
+          _id: "first",
+          title: "First sync",
+          startAt: "2031-03-01T09:00:00.000Z",
+          endAt: "2031-03-01T10:00:00.000Z",
+        }),
+        makeMeeting({
+          _id: "second",
+          title: "Second sync",
+          startAt: "2031-03-02T09:00:00.000Z",
+          endAt: "2031-03-02T10:00:00.000Z",
+        }),
+      ],
+      pagination: { limit: 200, offset: 0, hasMore: false, nextOffset: null },
+    });
+
+    render(<MeetingsOverview />);
+
+    const section = await screen.findByRole("region", {
+      name: /upcoming meetings/i,
+    });
+    await waitFor(() =>
+      expect(within(section).getAllByRole("article")).toHaveLength(2),
+    );
+
+    expect(
+      within(section)
+        .getAllByRole("article")
+        .map((card) => card.getAttribute("aria-label")),
+    ).toEqual(["First sync", "Second sync"]);
+    expect(section.querySelectorAll(".animate-pulse")).toHaveLength(0);
   });
 
   it("renders the interactive monthly calendar below the stats", async () => {
@@ -482,8 +675,8 @@ describe("meetings workspace overview", () => {
 
     expect(await screen.findByLabelText("Month calendar")).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: "Upcoming meetings" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("heading", { name: "Upcoming meetings" }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: "Open monthly calendar" }),
     ).not.toBeInTheDocument();

@@ -213,6 +213,41 @@ describe("meeting schema", () => {
     ).toBe(false);
   });
 
+  it("rejects meeting links that have no real domain", () => {
+    for (const meetingLink of [
+      "https://gmeet/",
+      "https://gmeet",
+      "http://localhost/meet",
+    ]) {
+      expect(
+        createMeetingSchema.safeParse({
+          ...BASE_CREATE,
+          title: "Review",
+          mode: "ONLINE",
+          location: null,
+          meetingLink,
+        }).success,
+      ).toBe(false);
+    }
+  });
+
+  it("keeps dotted hosts and IP literals valid for meeting links", () => {
+    for (const meetingLink of [
+      "https://meet.google.com/abc-defg-hij",
+      "http://127.0.0.1:3000/meet",
+    ]) {
+      expect(
+        createMeetingSchema.safeParse({
+          ...BASE_CREATE,
+          title: "Review",
+          mode: "ONLINE",
+          location: null,
+          meetingLink,
+        }).success,
+      ).toBe(true);
+    }
+  });
+
   it("leaves an omitted meeting link untouched on update", () => {
     const parsed = updateMeetingSchema.parse({ title: "Updated" });
     expect(parsed).not.toHaveProperty("meetingLink");

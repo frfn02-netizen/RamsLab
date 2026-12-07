@@ -23,7 +23,7 @@ import {
   formatRecurrenceDate,
   recurrenceFrequencyLabel,
 } from "@/lib/meetings/recurrence";
-import { safeHttpUrl } from "@/lib/meetings/mode";
+import { safeMeetingUrl } from "@/lib/meetings/mode";
 import { getMeetingStatus, meetingStatusLabel } from "@/lib/meetings/status";
 import type { Meeting, MeetingUserSummary } from "@/types/meetings";
 
@@ -295,7 +295,7 @@ export default function MeetingDetail({
     status !== "PAST" &&
     status !== "CANCELLED";
   const canDelete = meeting.canDelete ?? meeting.canEdit;
-  const meetingUrl = safeHttpUrl(meeting.meetingLink);
+  const meetingUrl = safeMeetingUrl(meeting.meetingLink);
   const canJoinOnline = meeting.mode === "ONLINE" && Boolean(meetingUrl);
   const statusClass =
     status === "CANCELLED"

@@ -119,6 +119,7 @@ export interface MeetingCalendarResponse {
   clientName?: string | null;
   mode?: MeetingMode | null;
   location?: string | null;
+  meetingLink?: string | null;
   primaryPicName?: string;
   involvesHighlightedUser?: boolean;
   recurrenceGroupId?: string | null;

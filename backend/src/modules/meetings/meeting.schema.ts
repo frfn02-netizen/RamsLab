@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isSafeHttpUrl } from "../../lib/url-security.js";
+import { isSafeMeetingUrl } from "../../lib/url-security.js";
 import {
   RECURRENCE_UNTIL_MESSAGE,
   dateKeyInMeetingTimeZone,
@@ -16,7 +16,7 @@ const meetingLink = z
   .string()
   .trim()
   .url("Meeting link must be a valid URL")
-  .refine(isSafeHttpUrl, "Meeting link must use HTTP or HTTPS")
+  .refine(isSafeMeetingUrl, "Meeting link must be a valid HTTP(S) URL")
   .max(1000)
   .nullable()
   .optional();

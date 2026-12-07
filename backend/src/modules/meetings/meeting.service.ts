@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { HttpError } from "../../middlewares/error.middleware.js";
 import { SECURITY_LIMITS } from "../../config/security.js";
-import { isSafeHttpUrl } from "../../lib/url-security.js";
+import { isSafeMeetingUrl } from "../../lib/url-security.js";
 import { meetingInvolvesHighlightedUser } from "../../config/meeting-highlight.js";
 import {
   findActiveInternalEmailContacts,
@@ -139,7 +139,7 @@ function normalizeMeetingDetails<T extends MeetingDetailFields>(meeting: T): T {
       );
     }
     const meetingLink = normalized.meetingLink?.trim() || null;
-    if (meetingLink && !isSafeHttpUrl(meetingLink)) {
+    if (meetingLink && !isSafeMeetingUrl(meetingLink)) {
       throw new HttpError(
         400,
         "A valid meeting URL is required when a link is provided",
@@ -149,7 +149,7 @@ function normalizeMeetingDetails<T extends MeetingDetailFields>(meeting: T): T {
     normalized.meetingLink = meetingLink;
   } else if (normalized.mode === "ONLINE") {
     const meetingLink = normalized.meetingLink?.trim();
-    if (!meetingLink || !isSafeHttpUrl(meetingLink)) {
+    if (!meetingLink || !isSafeMeetingUrl(meetingLink)) {
       throw new HttpError(
         400,
         "A valid meeting URL is required for online meetings",
@@ -438,6 +438,7 @@ function serializeCalendar(
     clientName: meeting.clientName?.trim() || null,
     mode: meeting.mode ?? null,
     location: meeting.location?.trim() || null,
+    meetingLink: canViewDetails ? meeting.meetingLink?.trim() || null : null,
     involvesHighlightedUser: meetingInvolvesHighlightedUser(meeting),
     recurrenceGroupId: meeting.recurrenceGroupId ?? null,
     recurrenceRule: meeting.recurrenceRule ?? null,

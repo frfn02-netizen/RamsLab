@@ -12,18 +12,22 @@ import { meetingGreeting } from "@/lib/meetings/greeting";
 import { meetingToCalendarEvent } from "@/lib/meetings/calendar-event";
 import { formatTimeRange } from "@/lib/meetings/calendar";
 import { recurrenceRuleLabel } from "@/lib/meetings/recurrence";
+import {
+  isActionableMeeting,
+  selectUpcomingMeetings,
+} from "@/lib/meetings/next-meeting";
+import { safeMeetingUrl } from "@/lib/meetings/mode";
 import { meetingPlaceSummary } from "@/lib/meetings/venue";
 import type { MeetingCalendarEvent } from "@/types/meetings";
-import { getMeetingStatus, meetingPlanLabel } from "@/lib/meetings/status";
 import { canCreateMeetings } from "@/lib/authz";
 
 type Summary = {
-  upcoming: MeetingCalendarEvent[];
+  meetings: MeetingCalendarEvent[];
   thisMonth: number;
 };
 
 const EMPTY_SUMMARY: Summary = {
-  upcoming: [],
+  meetings: [],
   thisMonth: 0,
 };
 
@@ -35,10 +39,36 @@ function formatSpotlightDate(value: string) {
   });
 }
 
-function statusDotTone(status: MeetingCalendarEvent["status"]) {
-  if (status === "ONGOING") return "bg-emerald-500";
-  if (status === "UPCOMING") return "bg-red-600";
-  return "bg-stone-400";
+function localDayOffset(value: string, nowMs: number) {
+  const target = new Date(value);
+  const now = new Date(nowMs);
+  const targetDay = new Date(
+    target.getFullYear(),
+    target.getMonth(),
+    target.getDate(),
+  ).getTime();
+  const nowDay = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  ).getTime();
+  return Math.round((targetDay - nowDay) / 86_400_000);
+}
+
+/**
+ * Short human label for the primary card: an in-progress meeting is "Live
+ * now", then the nearest calendar days get relative labels, and anything
+ * further out falls back to the date itself.
+ */
+function meetingTimingLabel(meeting: MeetingCalendarEvent, nowMs: number) {
+  const start = new Date(meeting.startAt).getTime();
+  if (start <= nowMs) return "Live now";
+
+  const offset = localDayOffset(meeting.startAt, nowMs);
+  if (offset === 0) return "Today";
+  if (offset === 1) return "Tomorrow";
+  if (offset > 1 && offset <= 6) return `In ${offset} days`;
+  return formatSpotlightDate(meeting.startAt);
 }
 
 function CalendarIcon({ className = "h-5 w-5" }: { className?: string }) {
@@ -84,6 +114,188 @@ function MetaPill({ children }: { children: React.ReactNode }) {
   );
 }
 
+function ExternalLinkIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M11.5 4.5h4v4" />
+      <path d="M15.5 4.5 9.5 10.5" />
+      <path d="M8 6H5.5A1.5 1.5 0 0 0 4 7.5v7A1.5 1.5 0 0 0 5.5 16h7a1.5 1.5 0 0 0 1.5-1.5V12" />
+    </svg>
+  );
+}
+
+function MeetingLinkRow({ href, title }: { href: string; title: string }) {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  async function copyLink() {
+    const clipboard = navigator.clipboard;
+    if (!clipboard?.writeText) return;
+    try {
+      await clipboard.writeText(href);
+      setCopied(true);
+    } catch {
+      // Clipboard access can be denied; the visible link still opens the meeting.
+    }
+  }
+
+  return (
+    <div className="mt-2 flex min-w-0 max-w-full items-center gap-2">
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={href}
+        className="inline-flex min-w-0 items-center gap-1 text-xs font-medium text-red-700 transition hover:text-red-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rams-red)] focus-visible:ring-offset-1"
+      >
+        <ExternalLinkIcon className="h-3.5 w-3.5 shrink-0" />
+        <span className="min-w-0 truncate">
+          {href.replace(/^https?:\/\//i, "")}
+        </span>
+      </a>
+      <button
+        type="button"
+        onClick={() => void copyLink()}
+        aria-label={`Copy meeting link for ${title}`}
+        className="inline-flex shrink-0 items-center rounded-md border border-stone-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-stone-500 transition hover:border-stone-300 hover:bg-stone-50 hover:text-stone-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rams-red)] focus-visible:ring-offset-1"
+      >
+        <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
+      </button>
+    </div>
+  );
+}
+
+function MeetingCardSkeleton() {
+  return (
+    <div className="flex h-full flex-col rounded-2xl border border-stone-200/80 bg-white p-4 shadow-sm">
+      <span className="h-2.5 w-24 animate-pulse rounded bg-stone-100" />
+      <span className="mt-2 h-2.5 w-16 animate-pulse rounded bg-stone-100" />
+      <span className="mt-4 h-5 w-40 max-w-full animate-pulse rounded bg-stone-100" />
+      <span className="mt-2 h-2.5 w-32 animate-pulse rounded bg-stone-100" />
+      <div className="mt-auto flex gap-2 pt-4">
+        <span className="h-6 w-24 animate-pulse rounded-full bg-stone-100" />
+        <span className="h-6 w-20 animate-pulse rounded-full bg-stone-100" />
+      </div>
+    </div>
+  );
+}
+
+function UpcomingMeetingCard({
+  meeting,
+  basePath,
+  nowMs,
+  primary,
+}: {
+  meeting: MeetingCalendarEvent;
+  basePath: string;
+  nowMs: number;
+  primary: boolean;
+}) {
+  const timing = meetingTimingLabel(meeting, nowMs);
+  const live = new Date(meeting.startAt).getTime() <= nowMs;
+  const recurrence = recurrenceRuleLabel(meeting.recurrenceRule);
+  // Only trust links with a real host; malformed values such as
+  // `https://gmeet/` never render.
+  const link = safeMeetingUrl(meeting.meetingLink);
+  const client = meeting.clientName?.trim() || "Internal meeting";
+
+  return (
+    <article
+      aria-label={meeting.title}
+      className={`flex h-full flex-col rounded-2xl border p-4 shadow-sm ${
+        primary
+          ? "border-red-200/80 bg-gradient-to-br from-red-50/70 to-white ring-1 ring-red-100"
+          : "border-stone-200/80 bg-white"
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-500">
+            {formatSpotlightDate(meeting.startAt)}
+          </p>
+          <p className="mt-0.5 text-xs tabular-nums text-stone-500">
+            {formatTimeRange(meeting.startAt, meeting.endAt)}
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+          {recurrence && (
+            <span className="inline-flex items-center rounded-full border border-stone-200 bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-stone-500">
+              {recurrence}
+            </span>
+          )}
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] ${
+              live
+                ? "bg-emerald-50 text-emerald-700"
+                : primary
+                  ? "bg-red-50 text-red-700"
+                  : "bg-stone-100 text-stone-600"
+            }`}
+          >
+            {live && (
+              <span
+                className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+                aria-hidden="true"
+              />
+            )}
+            {timing}
+          </span>
+        </div>
+      </div>
+
+      <h3
+        className={`mt-3 line-clamp-2 min-h-[2.5rem] font-display text-base font-semibold leading-snug tracking-tight ${
+          meeting.involvesHighlightedUser
+            ? "text-[var(--rams-red)]"
+            : "text-stone-900"
+        }`}
+      >
+        {meeting.title}
+      </h3>
+
+      {link && <MeetingLinkRow href={link} title={meeting.title} />}
+
+      <div className="mt-auto flex flex-wrap items-end justify-between gap-2 border-t border-stone-100 pt-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <MetaPill>
+            <span className="text-stone-500">Mode:</span>
+            <span className="min-w-0 truncate font-semibold text-stone-800">
+              {meetingPlaceSummary(meeting)}
+            </span>
+          </MetaPill>
+          <MetaPill>
+            <span className="text-stone-500">Client:</span>
+            <span className="min-w-0 truncate font-semibold text-stone-800">
+              {client}
+            </span>
+          </MetaPill>
+        </div>
+        <Link
+          href={`${basePath}/${meeting._id}`}
+          className="group inline-flex shrink-0 items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-stone-600 transition hover:border-stone-300 hover:bg-stone-50 hover:text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rams-red)] focus-visible:ring-offset-2"
+        >
+          View Details
+          <ChevronIcon />
+        </Link>
+      </div>
+    </article>
+  );
+}
+
 export default function MeetingsOverview({
   basePath = "/meetings",
   source = "agenda",
@@ -99,6 +311,14 @@ export default function MeetingsOverview({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // Keep the banner honest as time passes without re-fetching: an upcoming
+  // meeting becomes "ongoing" and a finished one drops out.
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -107,32 +327,26 @@ export default function MeetingsOverview({
       setLoading(true);
       setError(null);
 
+      // Bound the query from "now" so historical meetings can never fill the
+      // page and hide the meeting that is actually next. The filter keeps
+      // ongoing occurrences because their `endAt` is still in the future.
+      const from = new Date().toISOString();
       const loadMeetings =
         source === "agenda"
-          ? getMeetingAgenda({ limit: 200 }).then((page) => page.items)
-          : getMeetings().then((items) => items.map(meetingToCalendarEvent));
+          ? getMeetingAgenda({ from, limit: 200 }).then((page) => page.items)
+          : getMeetings({ from }).then((items) =>
+              items.map(meetingToCalendarEvent),
+            );
 
       loadMeetings
         .then((data) => {
           if (cancelled) return;
           const now = new Date();
-          const current = now.getTime();
           const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
           const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
 
-          const upcoming = data
-            .filter((meeting) => {
-              const status =
-                meeting.status ?? getMeetingStatus(meeting, current);
-              return status === "UPCOMING" || status === "ONGOING";
-            })
-            .sort(
-              (a, b) =>
-                new Date(a.startAt).getTime() - new Date(b.startAt).getTime(),
-            );
-
           setSummary({
-            upcoming,
+            meetings: data,
             thisMonth: data.filter((meeting) => {
               const start = new Date(meeting.startAt).getTime();
               return (
@@ -155,8 +369,10 @@ export default function MeetingsOverview({
     };
   }, [reloadKey, source, user?.id]);
 
-  const next = summary.upcoming[0];
-  const nextStatus = next ? (next.status ?? getMeetingStatus(next)) : null;
+  const upcoming = selectUpcomingMeetings(summary.meetings, nowMs, 3);
+  const upcomingCount = summary.meetings.filter((meeting) =>
+    isActionableMeeting(meeting, nowMs),
+  ).length;
 
   return (
     <div className="min-h-full bg-[#FAF8F5]">
@@ -182,129 +398,53 @@ export default function MeetingsOverview({
         </header>
 
         <section
-          aria-label="Next meeting"
+          aria-labelledby="upcoming-meetings-heading"
           aria-busy={loading}
-          className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-sm"
+          className="space-y-3"
         >
+          <div className="flex items-baseline justify-between gap-2">
+            <h2
+              id="upcoming-meetings-heading"
+              className="text-[10px] font-semibold uppercase tracking-[0.16em] text-stone-400"
+            >
+              Upcoming meetings
+            </h2>
+            {!loading && upcoming.length > 0 && (
+              <span className="text-[11px] font-medium text-stone-400">
+                {upcoming.length === 1
+                  ? "Next meeting"
+                  : `Next ${upcoming.length} meetings`}
+              </span>
+            )}
+          </div>
+
           {loading ? (
-            <div className="space-y-4">
-              <div className="flex items-start gap-3">
-                <span className="h-10 w-10 shrink-0 animate-pulse rounded-xl bg-stone-100" />
-                <div className="min-w-0 flex-1 space-y-2">
-                  <span className="block h-2.5 w-24 animate-pulse rounded bg-stone-100" />
-                  <span className="block h-5 w-64 max-w-full animate-pulse rounded bg-stone-100" />
-                </div>
-              </div>
-              <div className="flex gap-2 border-t border-stone-100 pt-4">
-                <span className="h-6 w-28 animate-pulse rounded-full bg-stone-100" />
-                <span className="h-6 w-32 animate-pulse rounded-full bg-stone-100" />
-                <span className="h-6 w-24 animate-pulse rounded-full bg-stone-100" />
-              </div>
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              <MeetingCardSkeleton />
+              <MeetingCardSkeleton />
+              <MeetingCardSkeleton />
             </div>
-          ) : next ? (
-            <>
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                <div className="flex min-w-0 items-start gap-3">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600">
-                    <CalendarIcon className="h-[18px] w-[18px]" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-stone-400">
-                      Next meeting
-                    </p>
-                    <h2
-                      className={`mt-1 truncate font-display text-lg font-semibold leading-snug tracking-tight ${
-                        next.involvesHighlightedUser
-                          ? "text-[var(--rams-red)]"
-                          : "text-stone-900"
-                      }`}
-                    >
-                      {next.title}
-                    </h2>
-                  </div>
-                </div>
-
-                <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 lg:justify-end lg:pt-0.5">
-                  <dl className="flex flex-wrap items-center gap-x-5 gap-y-1">
-                    <div className="flex items-baseline gap-2">
-                      <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-400">
-                        Date
-                      </dt>
-                      <dd className="text-sm font-medium text-stone-800">
-                        {formatSpotlightDate(next.startAt)}
-                      </dd>
-                    </div>
-                    <div className="flex items-baseline gap-2">
-                      <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-400">
-                        Time
-                      </dt>
-                      <dd className="text-sm font-medium tabular-nums text-stone-800">
-                        {formatTimeRange(next.startAt, next.endAt)}
-                      </dd>
-                    </div>
-                  </dl>
-
-                  <Link
-                    href={`${basePath}/${next._id}`}
-                    className="group inline-flex items-center gap-1 rounded-lg border border-stone-200 px-3 py-1.5 text-xs font-semibold text-stone-600 transition hover:border-stone-300 hover:bg-stone-50 hover:text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rams-red)] focus-visible:ring-offset-2"
-                  >
-                    View Details
-                    <ChevronIcon />
-                  </Link>
-                </div>
-              </div>
-
-              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3">
-                <MetaPill>
-                  <span
-                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotTone(nextStatus ?? undefined)}`}
-                    aria-hidden="true"
-                  />
-                  <span className="text-stone-500">Status:</span>
-                  <span className="font-semibold text-stone-800">
-                    {nextStatus ? meetingPlanLabel(nextStatus) : "Scheduled"}
-                  </span>
-                </MetaPill>
-                <MetaPill>
-                  <span className="text-stone-500">Mode:</span>
-                  <span className="min-w-0 truncate font-semibold text-stone-800">
-                    {meetingPlaceSummary(next)}
-                  </span>
-                </MetaPill>
-                <MetaPill>
-                  <span className="text-stone-500">Client:</span>
-                  <span className="min-w-0 truncate font-semibold text-stone-800">
-                    {next.clientName?.trim() || "Internal meeting"}
-                  </span>
-                </MetaPill>
-                <MetaPill>
-                  <span className="text-stone-500">Primary PIC:</span>
-                  <span className="min-w-0 truncate font-semibold text-stone-800">
-                    {next.primaryPicName?.trim() || "Not assigned"}
-                  </span>
-                </MetaPill>
-                {next.recurrenceRule && (
-                  <MetaPill>
-                    <span className="text-stone-500">Repeats:</span>
-                    <span className="font-semibold text-stone-800">
-                      {recurrenceRuleLabel(next.recurrenceRule)}
-                    </span>
-                  </MetaPill>
-                )}
-              </div>
-            </>
+          ) : upcoming.length > 0 ? (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              {upcoming.map((meeting, index) => (
+                <UpcomingMeetingCard
+                  key={meeting._id}
+                  meeting={meeting}
+                  basePath={basePath}
+                  nowMs={nowMs}
+                  primary={index === 0}
+                />
+              ))}
+            </div>
           ) : (
-            <div className="flex items-start gap-3">
+            <div className="flex items-start gap-3 rounded-2xl border border-stone-200/80 bg-white p-5 shadow-sm">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-stone-400">
                 <CalendarIcon className="h-[18px] w-[18px]" />
               </span>
               <div className="min-w-0">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-stone-400">
-                  Next meeting
-                </p>
-                <h2 className="mt-1 font-display text-lg font-semibold leading-snug tracking-tight text-stone-900">
+                <h3 className="font-display text-lg font-semibold leading-snug tracking-tight text-stone-900">
                   No upcoming meetings
-                </h2>
+                </h3>
                 <p className="mt-1 text-sm leading-5 text-stone-500">
                   The agenda is clear. Pick a date on the calendar below.
                 </p>
@@ -342,7 +482,7 @@ export default function MeetingsOverview({
                 ·
               </span>
               <span className="whitespace-nowrap tabular-nums">
-                {loading ? "…" : summary.upcoming.length} upcoming
+                {loading ? "…" : upcomingCount} upcoming
               </span>
             </div>
           </div>

@@ -23,6 +23,7 @@ export function meetingToCalendarEvent(meeting: Meeting): MeetingCalendarEvent {
     clientName: meeting.clientName,
     mode: meeting.mode,
     location: meeting.location,
+    meetingLink: meeting.meetingLink ?? null,
     ...(primaryPic?.displayName
       ? { primaryPicName: primaryPic.displayName }
       : {}),

@@ -35,7 +35,7 @@ import {
   previewRecurringMeetings,
   recurrenceFrequencyLabel,
 } from "@/lib/meetings/recurrence";
-import { safeHttpUrl } from "@/lib/safe-url";
+import { safeMeetingUrl } from "@/lib/meetings/mode";
 import { meetingCopy } from "@/lib/meeting-copy";
 import type {
   Meeting,
@@ -1585,7 +1585,7 @@ export default function MeetingForm({
       notifyError("A physical location is required for offline meetings.");
       return;
     }
-    if (meetingLink && !safeHttpUrl(meetingLink)) {
+    if (meetingLink && !safeMeetingUrl(meetingLink)) {
       notifyError("Enter a valid HTTP(S) meeting link.");
       return;
     }
