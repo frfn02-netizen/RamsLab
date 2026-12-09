@@ -73,14 +73,108 @@ describe("internal participant sync targets", () => {
         target("Dr. Emmy Pratiwi"),
       ),
     ).toBe(false);
+    expect(
+      participantMatchesTarget(
+        { email: "madeleine@example.com", displayName: "Madeleine Student" },
+        target("Prof. I Made Ariana"),
+      ),
+    ).toBe(false);
   });
 
-  it("falls back to a deterministic local email when none is configured", () => {
+  it("matches real production ITS and Gmail addresses", () => {
+    const cases: Array<[string, string]> = [
+      ["dinariyana@yahoo.com", "AAB Dinariyana Dwi P., PhD."],
+      ["ketutbuda@gmail.com", "Prof. Ketut Buda Artana"],
+      ["fadilla@its.ac.id", "Fadilla Indrayuni P., PhD."],
+      ["rahwidhi@gmail.com", "Putu Widhi, ST."],
+    ];
+    for (const [email, fullName] of cases) {
+      expect(
+        participantMatchesTarget({ email }, target(fullName)),
+        `${email} should match ${fullName}`,
+      ).toBe(true);
+    }
+  });
+
+  it("does not cross-match real addresses to a different participant", () => {
+    const cases: Array<[string, string]> = [
+      ["dinariyana@yahoo.com", "AAB Dinariyana Dwi P., PhD."],
+      ["ketutbuda@gmail.com", "Prof. Ketut Buda Artana"],
+      ["fadilla@its.ac.id", "Fadilla Indrayuni P., PhD."],
+      ["rahwidhi@gmail.com", "Putu Widhi, ST."],
+      ["ketut.buda@its.ac.id", "Prof. Ketut Buda Artana"],
+      ["putu.widhi@its.ac.id", "Putu Widhi, ST."],
+      ["i.made.ariana@its.ac.id", "Prof. I Made Ariana"],
+    ];
+    for (const [email, fullName] of cases) {
+      const matches = INTERNAL_PARTICIPANT_TARGETS.filter((entry) =>
+        participantMatchesTarget({ email }, entry),
+      ).map((entry) => entry.fullName);
+      expect(matches, `${email} matched ${matches.join(", ")}`).toEqual([
+        fullName,
+      ]);
+    }
+  });
+
+  it("matches real addresses case-insensitively and by token", () => {
+    expect(
+      participantMatchesTarget(
+        { email: "DINARIYANA@YAHOO.COM" },
+        target("AAB Dinariyana Dwi P., PhD."),
+      ),
+    ).toBe(true);
+    expect(
+      participantMatchesTarget(
+        { email: "ketut.buda@its.ac.id" },
+        target("Prof. Ketut Buda Artana"),
+      ),
+    ).toBe(true);
+    expect(
+      participantMatchesTarget(
+        { email: "i.made.ariana@its.ac.id", displayName: "I Made Ariana" },
+        target("Prof. I Made Ariana"),
+      ),
+    ).toBe(true);
+    expect(
+      participantMatchesTarget(
+        { email: "someone@example.com", displayName: "Prof. Dr. Ketut Buda Artana" },
+        target("Prof. Ketut Buda Artana"),
+      ),
+    ).toBe(true);
+  });
+
+  it("matches the configured production email exactly", () => {
+    const putu = target("Putu Widhi, ST.");
+    expect(putu.email).toBe("rahwidhi@gmail.com");
+    expect(
+      participantMatchesTarget(
+        { email: "rahwidhi@gmail.com" },
+        { ...putu, aliases: [] },
+      ),
+    ).toBe(true);
+    expect(
+      participantMatchesTarget(
+        { email: "putu.widhi@its.ac.id" },
+        { ...putu, aliases: ["putu widhi"] },
+      ),
+    ).toBe(true);
+  });
+
+  it("falls back to a real or deterministic email when none is configured", () => {
     expect(
       fallbackEmailForTarget(target("Danuja Wijayanto, MSc.")),
     ).toBe("danujawijayanto@rams.local");
     expect(fallbackEmailForTarget(target("Putu Widhi, ST."))).toBe(
       "rahwidhi@gmail.com",
+    );
+    expect(fallbackEmailForTarget(target("Prof. Ketut Buda Artana"))).toBe(
+      "ketutbuda@gmail.com",
+    );
+    expect(fallbackEmailForTarget(target("Fadilla Indrayuni P., PhD."))).toBe(
+      "fadilla@its.ac.id",
+    );
+    expect(fallbackEmailForTarget(target("AAB Dinariyana Dwi P., PhD."))).toBe(
+      "dinariyana@yahoo.com",
     );
   });
 
