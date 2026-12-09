@@ -101,6 +101,21 @@ function selectOption(label: string, option: string | RegExp) {
   fireEvent.click(screen.getByRole("option", { name: option }));
 }
 
+function openPrimaryPics() {
+  fireEvent.click(screen.getByRole("button", { name: "Primary PIC" }));
+}
+
+function selectPrimaryPic(email: string) {
+  if (
+    !screen.queryByRole("checkbox", { name: `Primary PIC: ${email}` })
+  ) {
+    openPrimaryPics();
+  }
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: `Primary PIC: ${email}` }),
+  );
+}
+
 function openParticipants() {
   fireEvent.click(
     screen.getByRole("button", { name: "Internal participants" }),
@@ -149,14 +164,17 @@ describe("workspace create meeting page", () => {
     );
 
     await screen.findByRole("heading", { name: "Schedule meeting" });
-    expect(
-      screen.queryByRole("option", { name: /alumni@example\.com/i }),
-    ).not.toBeInTheDocument();
+    openPrimaryPics();
     expect(
       screen.queryByRole("checkbox", {
-        name: "Additional PIC: alumni@example.com",
+        name: "Primary PIC: alumni@example.com",
       }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", {
+        name: "Primary PIC: other@example.com",
+      }),
+    ).toBeInTheDocument();
     openParticipants();
     expect(
       screen.queryByRole("checkbox", {
@@ -264,7 +282,7 @@ describe("workspace create meeting page", () => {
       }),
     );
     await screen.findByRole("heading", { name: "Schedule meeting" });
-    selectOption("Primary PIC", /^other \(DOSEN\)$/);
+    selectPrimaryPic("other@example.com");
 
     fireEvent.change(screen.getByLabelText("Title Meeting"), {
       target: { value: "Planning sync" },
@@ -300,6 +318,7 @@ describe("workspace create meeting page", () => {
         location: "Planning Room",
         meetingLink: "https://meet.google.com/planning-room",
         primaryPicId: "user-2",
+        primaryPicIds: ["user-2"],
         picIds: ["user-2"],
         participantIds: ["user-2"],
         startAt: new Date(2031, 2, 4, 9, 0).toISOString(),
@@ -310,6 +329,46 @@ describe("workspace create meeting page", () => {
       expect.objectContaining({ additionalReminderEmails: expect.anything() }),
     );
     expect(state.push).toHaveBeenCalledWith("/meetings/new-1");
+  });
+
+  it("creates a meeting with multiple primary PICs", async () => {
+    state.createMeeting.mockResolvedValue({
+      meeting: makeMeeting({ _id: "new-multi" }),
+      conflicts: [],
+    });
+
+    render(
+      await MeetingsNewPage({
+        searchParams: Promise.resolve({ date: "2031-03-04" }),
+      }),
+    );
+    await screen.findByRole("heading", { name: "Schedule meeting" });
+
+    selectPrimaryPic("other@example.com");
+    selectPrimaryPic("third@example.com");
+    expect(
+      screen.getByRole("button", { name: "Primary PIC" }),
+    ).toHaveTextContent("2 selected");
+
+    fireEvent.change(screen.getByLabelText("Title Meeting"), {
+      target: { value: "Multi PIC sync" },
+    });
+    selectOption("Mode", "Offline");
+    fireEvent.change(screen.getByLabelText("Physical location"), {
+      target: { value: "Room 2" },
+    });
+    setTimeRange("09:00", "10:00");
+
+    fireEvent.click(screen.getByRole("button", { name: "Schedule meeting" }));
+
+    await waitFor(() => expect(state.createMeeting).toHaveBeenCalledTimes(1));
+    expect(state.createMeeting).toHaveBeenCalledWith(
+      expect.objectContaining({
+        primaryPicId: "user-2",
+        primaryPicIds: ["user-2", "user-3"],
+        picIds: ["user-2", "user-3"],
+      }),
+    );
   });
 
   it("shows a live duration and blocks an end time before the start", async () => {
@@ -565,10 +624,10 @@ describe("workspace create meeting page", () => {
     expect(peopleCard).not.toBeNull();
 
     expect(
-      within(peopleCard as HTMLElement).getByRole("combobox", {
+      within(peopleCard as HTMLElement).getByRole("button", {
         name: "Primary PIC",
       }),
-    ).toBeInTheDocument();
+    ).toHaveTextContent("Select primary PICs");
     const trigger = within(peopleCard as HTMLElement).getByRole("button", {
       name: "Internal participants",
     });
@@ -743,7 +802,7 @@ describe("workspace create meeting page", () => {
       }),
     );
     await screen.findByRole("heading", { name: "Schedule meeting" });
-    selectOption("Primary PIC", /^other \(DOSEN\)$/);
+    selectPrimaryPic("other@example.com");
 
     fireEvent.change(screen.getByLabelText("Title Meeting"), {
       target: { value: "Online sync" },
@@ -782,7 +841,7 @@ describe("workspace create meeting page", () => {
       }),
     );
     await screen.findByRole("heading", { name: "Schedule meeting" });
-    selectOption("Primary PIC", /^other \(DOSEN\)$/);
+    selectPrimaryPic("other@example.com");
 
     fireEvent.change(screen.getByLabelText("Title Meeting"), {
       target: { value: "Internal sync" },
@@ -1030,6 +1089,46 @@ describe("workspace edit meeting page", () => {
     expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute(
       "href",
       "/meetings/m1",
+    );
+  });
+
+  it("hydrates a legacy primaryPicId into the multi-PIC selector", async () => {
+    state.getUserDirectory.mockResolvedValue([
+      { id: "user-2", email: "other@example.com", role: "DOSEN" },
+      { id: "user-3", email: "third@example.com", role: "DOSEN" },
+    ]);
+    state.getMeeting.mockResolvedValue(
+      makeMeeting({ primaryPicId: "user-2" }),
+    );
+    state.updateMeeting.mockResolvedValue({
+      meeting: makeMeeting(),
+      conflicts: [],
+    });
+
+    render(await MeetingsEditPage({ params: Promise.resolve({ id: "m1" }) }));
+    await screen.findByRole("heading", { name: "Edit meeting" });
+
+    expect(
+      screen.getByRole("button", { name: "Primary PIC" }),
+    ).toHaveTextContent("1 selected");
+    openPrimaryPics();
+    expect(
+      screen.getByRole("checkbox", {
+        name: "Primary PIC: other@example.com",
+      }),
+    ).toBeChecked();
+
+    selectPrimaryPic("third@example.com");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(state.updateMeeting).toHaveBeenCalledTimes(1));
+    expect(state.updateMeeting).toHaveBeenCalledWith(
+      "m1",
+      expect.objectContaining({
+        primaryPicId: "user-2",
+        primaryPicIds: ["user-2", "user-3"],
+        picIds: ["user-2", "user-3"],
+      }),
     );
   });
 

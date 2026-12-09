@@ -10,6 +10,7 @@ import { SECURITY_LIMITS } from "../../config/security.js";
 import {
   createInternalAccountController,
   getUserDirectoryController,
+  renameInternalAccountController,
   resetUserPasswordController,
 } from "./user.controller.js";
 
@@ -27,6 +28,13 @@ router.get(
   authenticate,
   requirePermission(PERMISSIONS.MEETINGS_DIRECTORY_READ),
   getUserDirectoryController,
+);
+
+router.patch(
+  "/:id/name",
+  authenticate,
+  requireRole("ADMIN"),
+  renameInternalAccountController,
 );
 
 router.post(

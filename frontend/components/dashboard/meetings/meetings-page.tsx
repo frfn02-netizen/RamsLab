@@ -181,6 +181,9 @@ function SelectedDayAgenda({
             const cancelled = status === "CANCELLED";
             const link = safeMeetingUrl(meeting.meetingLink);
             const client = meeting.clientName?.trim() || "Internal meeting";
+            const primaryPicNames =
+              meeting.primaryPicNames?.filter(Boolean) ??
+              (meeting.primaryPicName ? [meeting.primaryPicName] : []);
             const ModeIcon =
               meeting.mode === "OFFLINE"
                 ? MapPin
@@ -268,17 +271,17 @@ function SelectedDayAgenda({
                       {meetingPlaceSummary(meeting)}
                     </span>
                   </span>
-                  {meeting.primaryPicName && (
+                  {primaryPicNames.length > 0 && (
                     <span
                       className={metaChipClass}
-                      aria-label={`PIC ${meeting.primaryPicName}`}
+                      aria-label={`PIC ${primaryPicNames.join(", ")}`}
                     >
                       <UserCheck
                         className="h-3 w-3 shrink-0 text-stone-400"
                         aria-hidden="true"
                       />
                       <span className="min-w-0 truncate">
-                        {meeting.primaryPicName}
+                        {primaryPicNames.join(", ")}
                       </span>
                     </span>
                   )}

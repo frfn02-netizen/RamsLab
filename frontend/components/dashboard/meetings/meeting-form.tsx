@@ -61,7 +61,7 @@ type FormState = {
   startTime: string;
   endTime: string;
   meetingLink: string;
-  primaryPicId: string;
+  primaryPicIds: string[];
   participantIds: string[];
   manualInternalParticipants: string[];
   recurrenceFrequency: RecurrenceFrequencyInput;
@@ -102,7 +102,7 @@ function initialForm(date?: string): FormState {
     startTime: "",
     endTime: "",
     meetingLink: "",
-    primaryPicId: "",
+    primaryPicIds: [],
     participantIds: [],
     manualInternalParticipants: [],
     recurrenceFrequency: "NONE",
@@ -121,7 +121,12 @@ function meetingFormState(meeting: Meeting): FormState {
     startTime: toTimeInput(new Date(meeting.startAt)),
     endTime: toTimeInput(new Date(meeting.endAt)),
     meetingLink: meeting.meetingLink ?? "",
-    primaryPicId: meeting.primaryPicId ?? "",
+    primaryPicIds:
+      meeting.primaryPicIds && meeting.primaryPicIds.length > 0
+        ? meeting.primaryPicIds
+        : meeting.primaryPicId
+          ? [meeting.primaryPicId]
+          : [],
     participantIds: meeting.participantIds,
     manualInternalParticipants: meeting.manualInternalParticipants ?? [],
     recurrenceFrequency: "NONE",
@@ -191,18 +196,26 @@ function ParticipantMultiSelect({
   id,
   options,
   value,
-  manualValue,
+  manualValue = [],
   onChange,
   onManualChange,
   placeholder = "Select internal participants",
+  allowManual = true,
+  groupLabel = "Internal participants",
+  searchLabel = "Search internal participants",
+  optionLabelPrefix = "Participant",
 }: {
   id: string;
   options: UserDirectoryEntry[];
   value: string[];
-  manualValue: string[];
+  manualValue?: string[];
   onChange: (ids: string[]) => void;
-  onManualChange: (emails: string[]) => void;
+  onManualChange?: (emails: string[]) => void;
   placeholder?: string;
+  allowManual?: boolean;
+  groupLabel?: string;
+  searchLabel?: string;
+  optionLabelPrefix?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -314,6 +327,7 @@ function ParticipantMultiSelect({
   }
 
   function addManualParticipant() {
+    if (!allowManual || !onManualChange) return;
     const email = manualInput.trim().toLowerCase();
     if (!email) {
       setManualError("Enter an email address.");
@@ -357,7 +371,8 @@ function ParticipantMultiSelect({
       email: entry?.email ?? id,
     };
   });
-  const totalSelected = value.length + manualValue.length;
+  const totalSelected =
+    value.length + (allowManual ? manualValue.length : 0);
   const summary = totalSelected === 0 ? placeholder : `${totalSelected} selected`;
 
   return (
@@ -391,7 +406,7 @@ function ParticipantMultiSelect({
             id={panelId}
             ref={panelRef}
             role="group"
-            aria-label="Internal participants"
+            aria-label={groupLabel}
             data-state={open ? "open" : "closing"}
             onMouseDown={(event) => event.stopPropagation()}
             onTouchStart={(event) => event.stopPropagation()}
@@ -402,7 +417,7 @@ function ParticipantMultiSelect({
                 <SearchIcon />
                 <input
                   type="search"
-                  aria-label="Search internal participants"
+                  aria-label={searchLabel}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   onKeyDown={(event) => {
@@ -467,7 +482,7 @@ function ParticipantMultiSelect({
                       >
                         <input
                           type="checkbox"
-                          aria-label={`Participant: ${entry.email}`}
+                          aria-label={`${optionLabelPrefix}: ${entry.email}`}
                           checked={checked}
                           onChange={() => toggle(entry.id)}
                           className="peer sr-only"
@@ -512,53 +527,56 @@ function ParticipantMultiSelect({
               </ul>
             )}
 
-            <div className="shrink-0 border-t border-black/8 bg-slate-50/70 p-2.5">
-              <label
-                htmlFor={manualInputId}
-                className="block text-[11px] font-semibold text-[#6B6A64]"
-              >
-                Add internal participant by email
-              </label>
-              <div className="mt-1 flex gap-1.5">
-                <input
-                  id={manualInputId}
-                  type="email"
-                  aria-label="Manual participant email"
-                  value={manualInput}
-                  onChange={(event) => {
-                    setManualInput(event.target.value);
-                    if (manualError) setManualError(null);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      addManualParticipant();
-                    }
-                  }}
-                  placeholder="name@rams.test"
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="min-w-0 flex-1 rounded-md border border-black/10 bg-[var(--background-light)] px-2.5 py-1.5 text-sm text-[var(--rams-charcoal)] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--rams-gray)] focus:border-[var(--rams-red)] focus:bg-white focus:ring-2 focus:ring-red-100"
-                />
-                <button
-                  type="button"
-                  onClick={addManualParticipant}
-                  className="shrink-0 rounded-md border border-black/10 bg-white px-2.5 py-1.5 text-xs font-semibold text-[var(--rams-charcoal)] transition hover:border-[var(--rams-red)]/40 hover:text-[var(--rams-red)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-200"
+            {allowManual && onManualChange && (
+              <div className="shrink-0 border-t border-black/8 bg-slate-50/70 p-2.5">
+                <label
+                  htmlFor={manualInputId}
+                  className="block text-[11px] font-semibold text-[#6B6A64]"
                 >
-                  Add
-                </button>
+                  Add internal participant by email
+                </label>
+                <div className="mt-1 flex gap-1.5">
+                  <input
+                    id={manualInputId}
+                    type="email"
+                    aria-label="Manual participant email"
+                    value={manualInput}
+                    onChange={(event) => {
+                      setManualInput(event.target.value);
+                      if (manualError) setManualError(null);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        addManualParticipant();
+                      }
+                    }}
+                    placeholder="name@rams.test"
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="min-w-0 flex-1 rounded-md border border-black/10 bg-[var(--background-light)] px-2.5 py-1.5 text-sm text-[var(--rams-charcoal)] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--rams-gray)] focus:border-[var(--rams-red)] focus:bg-white focus:ring-2 focus:ring-red-100"
+                  />
+                  <button
+                    type="button"
+                    onClick={addManualParticipant}
+                    className="shrink-0 rounded-md border border-black/10 bg-white px-2.5 py-1.5 text-xs font-semibold text-[var(--rams-charcoal)] transition hover:border-[var(--rams-red)]/40 hover:text-[var(--rams-red)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-200"
+                  >
+                    Add
+                  </button>
+                </div>
+                {manualError ? (
+                  <p role="alert" className="mt-1 text-xs text-red-700">
+                    {manualError}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-[11px] leading-4 text-[#8A867D]">
+                    Not registered yet? The email still receives meeting
+                    reminders.
+                  </p>
+                )}
               </div>
-              {manualError ? (
-                <p role="alert" className="mt-1 text-xs text-red-700">
-                  {manualError}
-                </p>
-              ) : (
-                <p className="mt-1 text-[11px] leading-4 text-[#8A867D]">
-                  Not registered yet? The email still receives meeting reminders.
-                </p>
-              )}
-            </div>
+            )}
           </div>
         )}
       </div>
@@ -595,45 +613,45 @@ function ParticipantMultiSelect({
               </button>
             </span>
           ))}
-          {manualValue.map((email) => (
-            <span
-              key={`manual-${email}`}
-              className="inline-flex max-w-full items-center gap-1 rounded-md border border-dashed border-amber-300/80 bg-amber-50/70 py-0.5 pl-2 pr-1 text-xs font-medium text-amber-900"
-              title={email}
-            >
-              <span className="text-[9px] font-bold uppercase tracking-[0.08em] text-amber-700">
-                Manual
-              </span>
-              <span className="min-w-0 truncate">{email}</span>
-              <button
-                type="button"
-                aria-label={`Remove ${email}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onManualChange(
-                    manualValue.filter((entry) => entry !== email),
-                  );
-                }}
-                className="rounded p-0.5 text-amber-700 transition hover:bg-amber-100 hover:text-amber-900 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-700"
+          {allowManual &&
+            onManualChange &&
+            manualValue.map((email) => (
+              <span
+                key={`manual-${email}`}
+                className="inline-flex max-w-full items-center gap-1 rounded-md border border-dashed border-amber-300/80 bg-amber-50/70 py-0.5 pl-2 pr-1 text-xs font-medium text-amber-900"
+                title={email}
               >
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  className="h-3 w-3"
+                <span className="text-[9px] font-bold uppercase tracking-[0.08em] text-amber-700">
+                  Manual
+                </span>
+                <span className="min-w-0 truncate">{email}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${email}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onManualChange(
+                      manualValue.filter((entry) => entry !== email),
+                    );
+                  }}
+                  className="rounded p-0.5 text-amber-700 transition hover:bg-amber-100 hover:text-amber-900 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-700"
                 >
-                  <path d="m4 4 8 8M12 4l-8 8" />
-                </svg>
-              </button>
-            </span>
-          ))}
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    className="h-3 w-3"
+                  >
+                    <path d="m4 4 8 8M12 4l-8 8" />
+                  </svg>
+                </button>
+              </span>
+            ))}
         </div>
       )}
-
-
     </div>
   );
 }
@@ -1466,7 +1484,7 @@ export default function MeetingForm({
         )
       : null;
   const participantKey = form.participantIds.join(",");
-  const picKey = form.primaryPicId;
+  const picKey = form.primaryPicIds.join(",");
   const conflictRecurrence =
     !id && form.recurrenceFrequency !== "NONE" && form.repeatUntil
       ? {
@@ -1631,15 +1649,18 @@ export default function MeetingForm({
       };
     }
 
-    const picIds = form.primaryPicId ? [form.primaryPicId] : [];
-    const hasExistingPicAssignment = Boolean(initialFormState?.primaryPicId);
+    const picIds = [...form.primaryPicIds];
+    const initialPicIds = initialFormState?.primaryPicIds ?? [];
+    const hasExistingPicAssignment = initialPicIds.length > 0;
     const picAssignmentChanged =
-      !id || form.primaryPicId !== (initialFormState?.primaryPicId ?? "");
+      !id ||
+      picIds.length !== initialPicIds.length ||
+      picIds.some((picId, index) => picId !== initialPicIds[index]);
     if (
       (!id || hasExistingPicAssignment || picAssignmentChanged) &&
-      !form.primaryPicId
+      picIds.length === 0
     ) {
-      notifyError("Select a primary PIC.");
+      notifyError("Select at least one primary PIC.");
       return;
     }
 
@@ -1662,7 +1683,8 @@ export default function MeetingForm({
           mode: mode!,
           location: mode === "OFFLINE" ? location : null,
           meetingLink: meetingLink || null,
-          primaryPicId: form.primaryPicId,
+          primaryPicIds: picIds,
+          primaryPicId: picIds[0],
           picIds,
           ...(recurrenceInput ? { recurrence: recurrenceInput } : {}),
         };
@@ -1684,7 +1706,7 @@ export default function MeetingForm({
                 location: mode === "OFFLINE" ? location : null,
               }),
           ...(picAssignmentChanged
-            ? { primaryPicId: form.primaryPicId, picIds }
+            ? { primaryPicIds: picIds, primaryPicId: picIds[0], picIds }
             : {}),
           expectedUpdatedAt: meeting?.updatedAt,
         };
@@ -1758,24 +1780,29 @@ export default function MeetingForm({
                 PIC & Internal participants
               </h2>
               <p className="mt-1 text-xs leading-5 text-[#6B6A64]">
-                Choose one primary PIC and add the registered staff accounts who
-                should attend this meeting.
+                Choose one or more primary PICs and add the registered staff
+                accounts who should attend this meeting.
               </p>
             </div>
 
             <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
-              <Field label="Primary PIC" htmlFor="meeting-primary-pic">
-                <CustomSelect
+              <Field
+                label="Primary PIC"
+                htmlFor="meeting-primary-pic"
+                className="min-w-0"
+              >
+                <ParticipantMultiSelect
                   id="meeting-primary-pic"
-                  value={form.primaryPicId}
-                  onChange={(primaryPicId) =>
-                    update("primaryPicId", primaryPicId)
+                  options={picDirectory}
+                  value={form.primaryPicIds}
+                  onChange={(primaryPicIds) =>
+                    update("primaryPicIds", primaryPicIds)
                   }
-                  options={picDirectory.map((entry) => ({
-                    value: entry.id,
-                    label: `${directoryDisplayName(entry)} (${entry.role})`,
-                  }))}
-                  placeholder="Select primary PIC"
+                  allowManual={false}
+                  placeholder="Select primary PICs"
+                  groupLabel="Primary PIC"
+                  searchLabel="Search primary PIC"
+                  optionLabelPrefix="Primary PIC"
                 />
               </Field>
 

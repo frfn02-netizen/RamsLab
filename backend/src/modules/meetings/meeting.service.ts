@@ -24,11 +24,12 @@ import {
   toObjectId,
   updateMeeting as updateMeetingRecord,
 } from "./meeting.repository.js";
-import type {
-  CancelMeetingInput,
-  ConflictCheckInput,
-  CreateMeetingInput,
-  UpdateMeetingInput,
+import {
+  mergedPrimaryPicIds,
+  type CancelMeetingInput,
+  type ConflictCheckInput,
+  type CreateMeetingInput,
+  type UpdateMeetingInput,
 } from "./meeting.schema.js";
 import {
   MAX_RECURRENCE_INSTANCES,
@@ -273,9 +274,11 @@ async function assertValidParticipants(ids: ObjectId[]) {
 
 function summary(entry: UserDirectoryEntry): MeetingUserSummary {
   const fallbackName = entry.email.split("@", 1)[0] || entry.email;
+  const displayName = entry.displayName?.trim() || fallbackName;
   return {
     id: entry._id?.toString() ?? "",
-    displayName: entry.displayName?.trim() || fallbackName,
+    displayName,
+    fullName: displayName,
     email: entry.email,
     role: entry.role,
   };
@@ -321,13 +324,29 @@ export function assertMeetingNotEnded(
   }
 }
 
+/**
+ * Reads the canonical multi-PIC selection and transparently upgrades legacy
+ * documents that only carry the single `primaryPicId` field.
+ */
+export function meetingPrimaryPicIds(
+  meeting: Pick<Meeting, "primaryPicIds" | "primaryPicId">,
+): ObjectId[] {
+  const ids = meeting.primaryPicIds?.length
+    ? meeting.primaryPicIds
+    : meeting.primaryPicId
+      ? [meeting.primaryPicId]
+      : [];
+  return uniqueObjectIds(ids);
+}
+
 async function userMapFor(meetings: Meeting[]) {
   const ids = new Map<string, ObjectId>();
   for (const meeting of meetings) {
     if (meeting.createdBy)
       ids.set(meeting.createdBy.toString(), meeting.createdBy);
-    if (meeting.primaryPicId)
-      ids.set(meeting.primaryPicId.toString(), meeting.primaryPicId);
+    for (const primaryPicId of meetingPrimaryPicIds(meeting)) {
+      ids.set(primaryPicId.toString(), primaryPicId);
+    }
     for (const picId of meeting.picIds ?? []) {
       ids.set(picId.toString(), picId);
     }
@@ -352,9 +371,11 @@ function serialize(
     actor.role === "ADMIN" || (isOrganizer && canManageOwnMeeting(actor));
   const canEdit = canManageOwn;
   const canDelete = canManageOwn && (actor.role === "ADMIN" || isOrganizer);
-  const primaryPic = meeting.primaryPicId
-    ? users.get(meeting.primaryPicId.toString())
-    : undefined;
+  const primaryPicIds = meetingPrimaryPicIds(meeting);
+  const primaryPics = primaryPicIds
+    .map((id) => users.get(id.toString()))
+    .filter((value): value is MeetingUserSummary => Boolean(value));
+  const primaryPic = primaryPics[0];
   return {
     _id: meeting._id?.toString() ?? "",
     title: meeting.title,
@@ -365,12 +386,14 @@ function serialize(
     startAt: meeting.startAt.toISOString(),
     endAt: meeting.endAt.toISOString(),
     createdBy: users.get(creatorId) ?? null,
-    primaryPicId: meeting.primaryPicId?.toString(),
+    primaryPicId: primaryPicIds[0]?.toString(),
+    primaryPicIds: primaryPicIds.map((id) => id.toString()),
     picIds: (meeting.picIds ?? []).map((id) => id.toString()),
     pics: (meeting.picIds ?? [])
       .map((id) => users.get(id.toString()))
       .filter((value): value is MeetingUserSummary => Boolean(value)),
     ...(primaryPic ? { primaryPic } : {}),
+    primaryPics,
     participants: (meeting.participantIds ?? [])
       .map((id) => users.get(id.toString()))
       .filter((value): value is MeetingUserSummary => Boolean(value)),
@@ -423,9 +446,12 @@ function serializeCalendar(
 ): MeetingCalendarResponse {
   const creatorId = meeting.createdBy?.toString() ?? "";
   const canViewDetails = hasDetailAccess(meeting, actor);
-  const primaryPic = meeting.primaryPicId
-    ? users.get(meeting.primaryPicId.toString())
-    : undefined;
+  const primaryPics = meetingPrimaryPicIds(meeting)
+    .map((id) => users.get(id.toString()))
+    .filter((value): value is MeetingUserSummary => Boolean(value));
+  const primaryPicNames = primaryPics
+    .map((pic) => pic.displayName ?? pic.fullName)
+    .filter((value): value is string => Boolean(value));
 
   return {
     _id: meeting._id?.toString() ?? "",
@@ -442,8 +468,23 @@ function serializeCalendar(
     involvesHighlightedUser: meetingInvolvesHighlightedUser(meeting),
     recurrenceGroupId: meeting.recurrenceGroupId ?? null,
     recurrenceRule: meeting.recurrenceRule ?? null,
-    ...(primaryPic?.displayName
-      ? { primaryPicName: primaryPic.displayName }
+    ...(primaryPicNames.length > 0
+      ? {
+          primaryPicName: primaryPicNames[0],
+          primaryPicNames,
+        }
+      : {}),
+    ...(canViewDetails && primaryPics.length > 0
+      ? {
+          primaryPics: primaryPics.map((pic) => ({
+            id: pic.id,
+            fullName: pic.fullName ?? pic.displayName ?? pic.email,
+            email: pic.email,
+          })),
+        }
+      : {}),
+    ...(canViewDetails
+      ? { participantCount: (meeting.participantIds ?? []).length }
       : {}),
   };
 }
@@ -652,14 +693,15 @@ function normalizePicIds(ids: string[]): ObjectId[] {
   return values;
 }
 
-function requirePrimaryPic(
-  primaryPicId: ObjectId | undefined,
-  picIds: ObjectId[],
-) {
-  if (!primaryPicId) {
-    throw new HttpError(400, "A primary PIC is required");
+function requirePrimaryPics(primaryPicIds: ObjectId[], picIds: ObjectId[]) {
+  if (primaryPicIds.length === 0) {
+    throw new HttpError(400, "At least one primary PIC is required");
   }
-  if (!picIds.some((id) => id.equals(primaryPicId))) {
+  if (
+    !primaryPicIds.every((primaryPicId) =>
+      picIds.some((picId) => picId.equals(primaryPicId)),
+    )
+  ) {
     throw new HttpError(400, "Primary PIC must be included in the PIC list");
   }
 }
@@ -802,9 +844,18 @@ export async function createMeeting(
   assertMeetingWindow(normalizedInput.startAt, normalizedInput.endAt);
   assertCanCreateMeeting(actor);
   const creatorId = await creatorIdFor(actor);
-  const primaryPicId = toObjectId(normalizedInput.primaryPicId);
+  const primaryPicIds = normalizePicIds(
+    mergedPrimaryPicIds(
+      normalizedInput.primaryPicId,
+      normalizedInput.primaryPicIds,
+    ),
+  );
   const picIds = normalizePicIds(normalizedInput.picIds);
-  requirePrimaryPic(primaryPicId ?? undefined, picIds);
+  requirePrimaryPics(primaryPicIds, picIds);
+  // Persist both the canonical multi-select field and the legacy first-PIC
+  // field so older consumers keep working during rollout.
+  normalizedInput.primaryPicIds = primaryPicIds.map((id) => id.toString());
+  normalizedInput.primaryPicId = primaryPicIds[0]?.toString();
   await assertValidPics(picIds);
   const participantIds = normalizeParticipantIds(
     normalizedInput.participantIds,
@@ -917,20 +968,26 @@ export async function updateMeeting(
 
   const creatorId = existing.createdBy;
   const picAssignmentUpdated =
-    input.primaryPicId !== undefined || input.picIds !== undefined;
-  let primaryPicId =
-    input.primaryPicId === undefined
-      ? existing.primaryPicId
-      : (toObjectId(input.primaryPicId) ?? undefined);
+    input.primaryPicId !== undefined ||
+    input.primaryPicIds !== undefined ||
+    input.picIds !== undefined;
+  let primaryPicIds =
+    input.primaryPicIds !== undefined
+      ? normalizePicIds(input.primaryPicIds)
+      : input.primaryPicId !== undefined
+        ? normalizePicIds([input.primaryPicId])
+        : meetingPrimaryPicIds(existing);
   let picIds =
     input.picIds === undefined
-      ? (existing.picIds ?? [])
+      ? [...(existing.picIds ?? [])]
       : normalizePicIds(input.picIds);
-  if (picAssignmentUpdated && input.picIds === undefined && primaryPicId) {
-    picIds = existing.picIds?.length ? existing.picIds : [primaryPicId];
+  if (picAssignmentUpdated && input.picIds === undefined) {
+    // A primary PIC must also be a member of the general PIC list. Add newly
+    // selected primary PICs without dropping existing regular PICs.
+    picIds = uniqueObjectIds([...primaryPicIds, ...picIds]);
   }
   if (picAssignmentUpdated) {
-    requirePrimaryPic(primaryPicId, picIds);
+    requirePrimaryPics(primaryPicIds, picIds);
     await assertValidPics(picIds);
   }
 
@@ -980,7 +1037,8 @@ export async function updateMeeting(
     location: input.location === undefined ? existing.location : input.location,
     startAt,
     endAt,
-    primaryPicId,
+    primaryPicId: primaryPicIds[0],
+    primaryPicIds,
     picIds,
     participantIds: resolvedParticipants.participantIds,
     manualInternalParticipants:
@@ -995,7 +1053,8 @@ export async function updateMeeting(
     ...input,
     ...(picAssignmentUpdated
       ? {
-          primaryPicId: primaryPicId?.toString(),
+          primaryPicId: primaryPicIds[0]?.toString(),
+          primaryPicIds: primaryPicIds.map((id) => id.toString()),
           picIds: picIds.map((id) => id.toString()),
         }
       : {}),

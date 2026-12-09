@@ -39,6 +39,7 @@ import {
   meetingReminderUserIds,
   resolveEligibleReminderRecipient,
   resolveMeetingOrganizerName,
+  resolveMeetingPrimaryPicNames,
   resolveMeetingReminderRecipients,
 } from "./meeting-reminder.recipients.js";
 import type {
@@ -380,10 +381,12 @@ async function dispatchDelivery(
 
   let result: MeetingReminderSendResult;
   try {
+    const primaryPicNames = await resolveMeetingPrimaryPicNames(freshMeeting);
     result = await context.adapter.send({
       meeting: freshMeeting,
       recipient: freshRecipient,
       organizerName,
+      primaryPicNames,
       timezone: config.timezone,
       intervalMinutes: claimed.intervalMinutes,
     });

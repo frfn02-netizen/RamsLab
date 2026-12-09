@@ -396,6 +396,35 @@ describe("email template", () => {
     expect(rendered.html).not.toContain("<script>");
   });
 
+  it("renders every primary PIC name in text and HTML", () => {
+    const rendered = renderMeetingReminderEmail({
+      meeting,
+      recipient,
+      organizerName: "Organizer",
+      primaryPicNames: ["Dr. Other", "Dr. Third"],
+      timezone: "Asia/Jakarta",
+      intervalMinutes: 15,
+    });
+
+    expect(rendered.text).toContain("Primary PIC: Dr. Other, Dr. Third");
+    expect(rendered.html).toContain("Primary PIC:");
+    expect(rendered.html).toContain("Dr. Other, Dr. Third");
+  });
+
+  it("omits the primary PIC line when no name is known", () => {
+    const rendered = renderMeetingReminderEmail({
+      meeting,
+      recipient,
+      organizerName: "Organizer",
+      primaryPicNames: [],
+      timezone: "Asia/Jakarta",
+      intervalMinutes: 15,
+    });
+
+    expect(rendered.text).not.toContain("Primary PIC:");
+    expect(rendered.html).not.toContain("Primary PIC:");
+  });
+
   it("labels each configured lead time clearly", () => {
     expect(formatReminderLeadTime(1440)).toBe("in 24 hours");
     expect(formatReminderLeadTime(120)).toBe("in 2 hours");

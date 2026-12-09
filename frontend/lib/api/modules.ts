@@ -97,6 +97,24 @@ export const createInternalAccount = (input: InternalAccountInput) =>
     body: JSON.stringify(input),
   });
 
+export interface RenamedInternalAccount {
+  id: string;
+  displayName: string;
+  email: string;
+  role: "ADMIN" | "DOSEN";
+  profileUpdated: boolean;
+}
+
+/** Admin-only rename for internal accounts, including account-only staff. */
+export const renameInternalAccount = (id: string, fullName: string) =>
+  apiRequest<RenamedInternalAccount>(
+    `/users/${encodeURIComponent(id)}/name`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ fullName }),
+    },
+  );
+
 export const setDosenAccountActive = (id: string, isActive: boolean) =>
   apiRequest<{ isActive: boolean }>(`/dosen/${encodeURIComponent(id)}/access`, {
     method: "PATCH",

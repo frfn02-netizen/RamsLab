@@ -16,9 +16,14 @@ const mocks = vi.hoisted(() => ({
   deleteDosen: vi.fn(),
   getStudentList: vi.fn(),
   deleteStudent: vi.fn(),
+  getUserDirectory: vi.fn(),
+  renameInternalAccount: vi.fn(),
   auth: { role: "ADMIN" as string },
 }));
 vi.mock("@/lib/api/modules", () => mocks);
+vi.mock("@/lib/api/meetings", () => ({
+  getUserDirectory: mocks.getUserDirectory,
+}));
 vi.mock("@/components/providers/auth-providers", () => ({
   useAuth: () => ({ user: { role: mocks.auth.role }, status: "authenticated" }),
 }));
@@ -43,6 +48,8 @@ afterEach(() => {
   mocks.deleteDosen.mockReset();
   mocks.getStudentList.mockReset();
   mocks.deleteStudent.mockReset();
+  mocks.getUserDirectory.mockReset();
+  mocks.renameInternalAccount.mockReset();
   vi.restoreAllMocks();
 });
 
@@ -53,6 +60,7 @@ function renderWithToast(ui: ReactNode) {
 describe("Admin People list deletion", () => {
   it("deletes the selected Dosen after confirmation", async () => {
     mocks.getDosenList.mockResolvedValue([dosen]);
+    mocks.getUserDirectory.mockResolvedValue([]);
     mocks.deleteDosen.mockResolvedValue(undefined);
     renderWithToast(<DosenPage />);
     await waitFor(() =>
@@ -67,6 +75,44 @@ describe("Admin People list deletion", () => {
       expect(mocks.deleteDosen).toHaveBeenCalledWith("dosen-1"),
     );
     expect(screen.queryByText("Dr. Sea Lecturer")).not.toBeInTheDocument();
+  });
+
+  it("renames an internal account that has no public lecturer profile", async () => {
+    mocks.getDosenList.mockResolvedValue([]);
+    mocks.getUserDirectory.mockResolvedValue([
+      { id: "user-9", email: "dhimas@example.com", role: "DOSEN" },
+    ]);
+    mocks.renameInternalAccount.mockResolvedValue({
+      id: "user-9",
+      displayName: "Dr. Eng. Dhimas Widhi Handani",
+      email: "dhimas@example.com",
+      role: "DOSEN",
+      profileUpdated: false,
+    });
+
+    renderWithToast(<DosenPage />);
+    await screen.findByRole("button", {
+      name: "Rename dhimas@example.com",
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Rename dhimas@example.com" }),
+    );
+    fireEvent.change(
+      screen.getByLabelText("Account name for dhimas@example.com"),
+      { target: { value: "Dr. Eng. Dhimas Widhi Handani" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(mocks.renameInternalAccount).toHaveBeenCalledWith(
+        "user-9",
+        "Dr. Eng. Dhimas Widhi Handani",
+      ),
+    );
+    expect(
+      screen.getByText("Dr. Eng. Dhimas Widhi Handani"),
+    ).toBeInTheDocument();
   });
 
   it("does not delete a Student when confirmation is cancelled", async () => {

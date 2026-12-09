@@ -1,11 +1,17 @@
 import type { Request, Response } from "express";
-import { MongoServerError } from "mongodb";
+import { MongoServerError, ObjectId } from "mongodb";
 import { ZodError } from "zod";
 import { adminResetPassword } from "../auth/auth.service.js";
 import { HttpError } from "../../middlewares/error.middleware.js";
 import { createInternalAccount } from "./user.service.js";
-import { createInternalAccountSchema } from "./user.schema.js";
-import { findActiveUsersDirectory } from "./user.repository.js";
+import {
+  createInternalAccountSchema,
+  renameInternalAccountSchema,
+} from "./user.schema.js";
+import {
+  findActiveUsersDirectory,
+  renameInternalAccount,
+} from "./user.repository.js";
 
 export async function createInternalAccountController(
   req: Request,
@@ -60,6 +66,53 @@ export async function getUserDirectoryController(_req: Request, res: Response) {
     return res
       .status(500)
       .json({ success: false, message: "Failed to fetch user directory" });
+  }
+}
+
+export async function renameInternalAccountController(
+  req: Request,
+  res: Response,
+) {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const input = renameInternalAccountSchema.parse(req.body);
+    if (!ObjectId.isValid(req.params.id as string)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Invalid user id" });
+    }
+
+    const result = await renameInternalAccount(
+      new ObjectId(req.params.id as string),
+      input.fullName,
+    );
+    if (!result.user) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Internal account not found" });
+    }
+
+    return res.json({
+      success: true,
+      data: {
+        id: result.user._id?.toString() ?? "",
+        displayName: result.user.displayName ?? input.fullName,
+        email: result.user.email,
+        role: result.user.role,
+        profileUpdated: result.profileUpdated,
+      },
+    });
+  } catch (error) {
+    if (error instanceof ZodError) {
+      return res.status(400).json({
+        success: false,
+        message: "Validation failed",
+        errors: error.issues.map(({ path, message }) => ({ path, message })),
+      });
+    }
+    return res
+      .status(500)
+      .json({ success: false, message: "Failed to rename internal account" });
   }
 }
 

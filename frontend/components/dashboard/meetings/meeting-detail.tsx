@@ -128,7 +128,7 @@ function participantDisplayName(participant: Meeting["participants"][number]) {
 }
 
 function picDisplayName(pic: MeetingUserSummary) {
-  return pic.displayName?.trim() || pic.email;
+  return pic.displayName?.trim() || pic.fullName?.trim() || pic.email;
 }
 
 /**
@@ -286,6 +286,12 @@ export default function MeetingDetail({
   const participants = Array.isArray(meeting.participants)
     ? meeting.participants
     : [];
+  const primaryPics =
+    meeting.primaryPics && meeting.primaryPics.length > 0
+      ? meeting.primaryPics
+      : meeting.primaryPic
+        ? [meeting.primaryPic]
+        : [];
   const manualParticipants = Array.isArray(meeting.manualInternalParticipants)
     ? meeting.manualInternalParticipants.filter((email) => Boolean(email?.trim()))
     : [];
@@ -640,31 +646,31 @@ export default function MeetingDetail({
                   People in charge
                 </h2>
               </div>
-              {meeting.primaryPic ? (
+              {primaryPics.length > 0 ? (
                 <div className="mt-2">
                   <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A867D]">
-                    Primary PIC
+                    {primaryPics.length === 1 ? "Primary PIC" : "Primary PICs"}
                   </p>
-                  <div className="mt-2 flex items-center gap-3">
-                    <Initials
-                      value={picDisplayName(meeting.primaryPic)}
-                      className="h-9 w-9 shrink-0"
-                    />
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-semibold text-[var(--rams-charcoal)]">
-                        {picDisplayName(meeting.primaryPic)}
-                      </span>
-                      <span className="mt-0.5 block truncate text-xs text-[#6B6A64]">
-                        {meeting.primaryPic.email}
-                      </span>
-                    </span>
-                    <Badge
-                      tone={
-                        meeting.primaryPic.role === "ADMIN" ? "red" : "neutral"
-                      }
-                    >
-                      {meeting.primaryPic.role}
-                    </Badge>
+                  <div className="mt-2 space-y-3">
+                    {primaryPics.map((pic) => (
+                      <div key={pic.id} className="flex items-center gap-3">
+                        <Initials
+                          value={picDisplayName(pic)}
+                          className="h-9 w-9 shrink-0"
+                        />
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-semibold text-[var(--rams-charcoal)]">
+                            {picDisplayName(pic)}
+                          </span>
+                          <span className="mt-0.5 block truncate text-xs text-[#6B6A64]">
+                            {pic.email}
+                          </span>
+                        </span>
+                        <Badge tone={pic.role === "ADMIN" ? "red" : "neutral"}>
+                          {pic.role}
+                        </Badge>
+                      </div>
+                    ))}
                   </div>
                 </div>
               ) : (

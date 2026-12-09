@@ -21,6 +21,7 @@
     "seed:dummy-participants:clean": "tsx src/scripts/seed-dummy-participants.ts --clean",
     "seed:dummy-meetings": "tsx src/scripts/seed-dummy-meetings.ts",
     "seed:dummy-meetings:clean": "tsx src/scripts/seed-dummy-meetings.ts --clean",
+    "sync:participants": "tsx src/scripts/sync-internal-participants.ts",
     "migrate:remove-student-role": "tsx src/scripts/remove-student-role.ts"
   },
   "keywords": [],

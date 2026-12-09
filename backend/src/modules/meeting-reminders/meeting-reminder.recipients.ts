@@ -15,6 +15,8 @@ type ReminderMeeting = Pick<
   | "participantIds"
   | "manualInternalParticipants"
   | "additionalReminderEmails"
+  | "primaryPicId"
+  | "primaryPicIds"
 >;
 type EligibleRole = "ADMIN" | "DOSEN";
 
@@ -151,4 +153,28 @@ export async function resolveMeetingOrganizerName(
   const [entry] = await findUsersByIds([meeting.createdBy]);
   if (!entry) return "RAMS";
   return displayNameFor(entry);
+}
+
+/**
+ * Resolves every primary PIC display name for the reminder email. Legacy
+ * documents that only store `primaryPicId` are normalized to a one-item list.
+ */
+export async function resolveMeetingPrimaryPicNames(
+  meeting: ReminderMeeting,
+): Promise<string[]> {
+  const ids = meeting.primaryPicIds?.length
+    ? meeting.primaryPicIds
+    : meeting.primaryPicId
+      ? [meeting.primaryPicId]
+      : [];
+  if (ids.length === 0) return [];
+
+  const entries = await findUsersByIds(ids);
+  const byId = new Map(
+    entries.map((entry) => [entry._id?.toString() ?? "", entry]),
+  );
+  return ids
+    .map((id) => byId.get(id.toString()))
+    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
+    .map(displayNameFor);
 }

@@ -16,6 +16,7 @@ import {
 } from "@/components/ui";
 import { ProfileCardsSkeleton } from "@/components/skeletons";
 import AddInternalAccount from "@/components/dashboard/add-internal-account";
+import InternalAccountsCard from "@/components/dashboard/internal-accounts-card";
 import DeleteButton from "@/components/dashboard/delete-button";
 import DeleteConfirmationModal from "@/components/dashboard/delete-confirmation-modal";
 import CustomSelect from "@/components/ui/custom-select";
@@ -140,6 +141,18 @@ export default function DosenPage() {
             ) : undefined
           }
         />
+
+        {user?.role === "ADMIN" && (
+          <InternalAccountsCard
+            onRenamed={(email, fullName) =>
+              setItems((current) =>
+                current.map((item) =>
+                  item.email === email ? { ...item, fullName } : item,
+                ),
+              )
+            }
+          />
+        )}
 
         <Card className="p-4">
           <label

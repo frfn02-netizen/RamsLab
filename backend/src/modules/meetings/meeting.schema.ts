@@ -112,7 +112,13 @@ const meetingFields = {
   location,
   startAt: z.coerce.date(),
   endAt: z.coerce.date(),
-  primaryPicId: objectId,
+  /** Legacy single PIC input; normalized into `primaryPicIds`. */
+  primaryPicId: objectId.optional(),
+  primaryPicIds: z
+    .array(objectId)
+    .min(1, "Select at least one primary PIC")
+    .max(10, "Too many primary PICs")
+    .optional(),
   picIds: z.array(objectId).min(1).max(10),
   participantIds: z.array(objectId).max(100).default([]),
   manualInternalParticipants: manualInternalParticipantsCreate,
@@ -120,6 +126,22 @@ const meetingFields = {
   additionalReminderEmails,
   recurrence,
 };
+
+/**
+ * Merges the legacy single-PIC input with the multi-select field so old
+ * clients and new clients produce the same normalized selection.
+ */
+export function mergedPrimaryPicIds(
+  primaryPicId: string | undefined,
+  primaryPicIds: string[] | undefined,
+): string[] {
+  return [
+    ...new Set([
+      ...(primaryPicIds ?? []),
+      ...(primaryPicId ? [primaryPicId] : []),
+    ]),
+  ];
+}
 
 export const createMeetingSchema = z
   .object(meetingFields)
@@ -138,13 +160,36 @@ export const createMeetingSchema = z
         message: "A meeting URL is required for online meetings",
       });
     }
-    if (!meeting.picIds.includes(meeting.primaryPicId)) {
+
+    if (
+      meeting.primaryPicIds &&
+      new Set(meeting.primaryPicIds).size !== meeting.primaryPicIds.length
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["primaryPicIds"],
+        message: "Primary PIC list contains duplicate IDs",
+      });
+    }
+
+    const primaryPicIds = mergedPrimaryPicIds(
+      meeting.primaryPicId,
+      meeting.primaryPicIds,
+    );
+    if (primaryPicIds.length === 0) {
+      context.addIssue({
+        code: "custom",
+        path: ["primaryPicIds"],
+        message: "Select at least one primary PIC",
+      });
+    } else if (!primaryPicIds.every((id) => meeting.picIds.includes(id))) {
       context.addIssue({
         code: "custom",
         path: ["picIds"],
         message: "Primary PIC must be included in the PIC list",
       });
     }
+
     const uniquePicIds = new Set(meeting.picIds);
     if (uniquePicIds.size !== meeting.picIds.length) {
       context.addIssue({
@@ -183,7 +228,13 @@ export const updateMeetingSchema = z
     location,
     startAt: z.coerce.date().optional(),
     endAt: z.coerce.date().optional(),
+    /** Legacy single PIC input; normalized into `primaryPicIds`. */
     primaryPicId: objectId.optional(),
+    primaryPicIds: z
+      .array(objectId)
+      .min(1, "Select at least one primary PIC")
+      .max(10, "Too many primary PICs")
+      .optional(),
     picIds: z.array(objectId).min(1).max(10).optional(),
     participantIds: z.array(objectId).max(100).optional(),
     manualInternalParticipants: manualInternalParticipantsUpdate,
@@ -195,17 +246,29 @@ export const updateMeetingSchema = z
   })
   .superRefine((meeting, context) => {
     if (
-      meeting.primaryPicId &&
-      meeting.picIds &&
-      !meeting.picIds.includes(meeting.primaryPicId)
+      meeting.primaryPicIds &&
+      new Set(meeting.primaryPicIds).size !== meeting.primaryPicIds.length
     ) {
       context.addIssue({
         code: "custom",
-        path: ["picIds"],
-        message: "Primary PIC must be included in the PIC list",
+        path: ["primaryPicIds"],
+        message: "Primary PIC list contains duplicate IDs",
       });
     }
+
     if (meeting.picIds) {
+      const primaryPicIds = mergedPrimaryPicIds(
+        meeting.primaryPicId,
+        meeting.primaryPicIds,
+      );
+      if (!primaryPicIds.every((id) => meeting.picIds!.includes(id))) {
+        context.addIssue({
+          code: "custom",
+          path: ["picIds"],
+          message: "Primary PIC must be included in the PIC list",
+        });
+      }
+
       const uniquePicIds = new Set(meeting.picIds);
       if (uniquePicIds.size !== meeting.picIds.length) {
         context.addIssue({

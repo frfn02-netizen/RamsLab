@@ -15,6 +15,7 @@ export interface MeetingReminderEmailInput {
   meeting: ReminderMeeting;
   recipient: MeetingReminderRecipient;
   organizerName: string;
+  primaryPicNames?: string[];
   timezone: string;
   intervalMinutes: number;
 }
@@ -100,6 +101,10 @@ export function renderMeetingReminderEmail(
 ): MeetingReminderEmail {
   const { meeting, recipient, organizerName, timezone, intervalMinutes } =
     input;
+  const primaryPicNames = (input.primaryPicNames ?? [])
+    .map((name) => name.trim())
+    .filter(Boolean);
+  const primaryPicLabel = primaryPicNames.join(", ");
   const dateTime = formatReminderDateTime(meeting.startAt, timezone);
   const duration = formatDuration(meeting.startAt, meeting.endAt);
   const leadTime = formatReminderLeadTime(intervalMinutes);
@@ -121,6 +126,7 @@ export function renderMeetingReminderEmail(
     `When: ${dateTime}`,
     `Duration: ${duration}`,
     `Organizer: ${organizerName}`,
+    ...(primaryPicLabel ? [`Primary PIC: ${primaryPicLabel}`] : []),
     ...(meetingLink ? [`Where: ${meetingLink}`] : []),
     ...(description ? ["", "Details:", description] : []),
     ...(detailUrl ? ["", `View the meeting in RAMS: ${detailUrl}`] : []),
@@ -137,6 +143,9 @@ export function renderMeetingReminderEmail(
     `<li><strong>When:</strong> ${escapeHtml(dateTime)}</li>`,
     `<li><strong>Duration:</strong> ${escapeHtml(duration)}</li>`,
     `<li><strong>Organizer:</strong> ${escapeHtml(organizerName)}</li>`,
+    ...(primaryPicLabel
+      ? [`<li><strong>Primary PIC:</strong> ${escapeHtml(primaryPicLabel)}</li>`]
+      : []),
     ...(meetingLink
       ? [
           `<li><strong>Where:</strong> <a href="${escapeHtml(

@@ -2,9 +2,25 @@ import { getMeetingStatus } from "./status";
 import type { Meeting, MeetingCalendarEvent } from "@/types/meetings";
 
 export function meetingToCalendarEvent(meeting: Meeting): MeetingCalendarEvent {
-  const primaryPic =
-    meeting.primaryPic ??
-    meeting.pics?.find((pic) => pic.id === meeting.primaryPicId);
+  const primaryIds = meeting.primaryPicIds?.length
+    ? meeting.primaryPicIds
+    : meeting.primaryPicId
+      ? [meeting.primaryPicId]
+      : [];
+  const fallbackPics = primaryIds.length
+    ? primaryIds
+        .map((id) => meeting.pics?.find((pic) => pic.id === id))
+        .filter((pic): pic is NonNullable<typeof pic> => Boolean(pic))
+    : meeting.primaryPic
+      ? [meeting.primaryPic]
+      : [];
+  const primaryPics =
+    meeting.primaryPics && meeting.primaryPics.length > 0
+      ? meeting.primaryPics
+      : fallbackPics;
+  const primaryPicNames = primaryPics
+    .map((pic) => pic.displayName ?? pic.fullName)
+    .filter((value): value is string => Boolean(value));
   const participantCount =
     meeting.participants?.length || meeting.participantIds?.length || 0;
 
@@ -26,8 +42,20 @@ export function meetingToCalendarEvent(meeting: Meeting): MeetingCalendarEvent {
     mode: meeting.mode,
     location: meeting.location,
     meetingLink: meeting.meetingLink ?? null,
-    ...(primaryPic?.displayName
-      ? { primaryPicName: primaryPic.displayName }
+    ...(primaryPicNames.length > 0
+      ? {
+          primaryPicName: primaryPicNames[0],
+          primaryPicNames,
+        }
+      : {}),
+    ...(primaryPics.length > 0
+      ? {
+          primaryPics: primaryPics.map((pic) => ({
+            id: pic.id,
+            fullName: pic.fullName ?? pic.displayName ?? pic.email,
+            email: pic.email,
+          })),
+        }
       : {}),
     ...(participantCount > 0 ? { participantCount } : {}),
     involvesHighlightedUser: meeting.involvesHighlightedUser,

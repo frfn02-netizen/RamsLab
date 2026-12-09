@@ -131,9 +131,15 @@ function buildMeetingDocument(
     now: Date;
   },
 ): Meeting {
-  const primaryPicId = input.primaryPicId
-    ? toObjectId(input.primaryPicId)
-    : null;
+  const primaryPicIds = (
+    input.primaryPicIds?.length
+      ? input.primaryPicIds
+      : input.primaryPicId
+        ? [input.primaryPicId]
+        : []
+  )
+    .map(toObjectId)
+    .filter((id): id is ObjectId => id !== null);
   const picIds = (input.picIds ?? [])
     .map(toObjectId)
     .filter((id): id is ObjectId => id !== null);
@@ -147,7 +153,9 @@ function buildMeetingDocument(
     startAt: options.startAt,
     endAt: options.endAt,
     createdBy: creatorId,
-    primaryPicId: primaryPicId ?? undefined,
+    primaryPicId: primaryPicIds[0],
+    primaryPicIds:
+      primaryPicIds.length > 0 ? primaryPicIds : undefined,
     picIds: picIds.length > 0 ? picIds : undefined,
     participantIds,
     manualInternalParticipants: input.manualInternalParticipants ?? [],
@@ -229,8 +237,16 @@ export async function updateMeeting(
   if (input.additionalReminderEmails !== undefined)
     set.additionalReminderEmails = input.additionalReminderEmails;
   if (participantIds !== undefined) set.participantIds = participantIds;
-  if (input.primaryPicId !== undefined) {
-    set.primaryPicId = toObjectId(input.primaryPicId) ?? undefined;
+  if (input.primaryPicIds !== undefined) {
+    const primaryPicIds = input.primaryPicIds
+      .map(toObjectId)
+      .filter((id): id is ObjectId => id !== null);
+    set.primaryPicIds = primaryPicIds;
+    set.primaryPicId = primaryPicIds[0];
+  } else if (input.primaryPicId !== undefined) {
+    const primaryPicId = toObjectId(input.primaryPicId) ?? undefined;
+    set.primaryPicId = primaryPicId;
+    set.primaryPicIds = primaryPicId ? [primaryPicId] : [];
   }
   if (input.picIds !== undefined) {
     set.picIds = input.picIds

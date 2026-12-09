@@ -29,8 +29,15 @@ export interface MeetingRecurrenceInput {
 export interface MeetingUserSummary {
   id: string;
   displayName?: string;
+  fullName?: string;
   email: string;
   role: UserRole;
+}
+
+export interface MeetingCalendarPic {
+  id: string;
+  fullName: string;
+  email: string;
 }
 
 export interface Meeting {
@@ -44,9 +51,11 @@ export interface Meeting {
   endAt: string;
   createdBy: MeetingUserSummary | null;
   primaryPicId?: string;
+  primaryPicIds?: string[];
   picIds?: string[];
   pics?: MeetingUserSummary[];
   primaryPic?: MeetingUserSummary;
+  primaryPics?: MeetingUserSummary[];
   participants: MeetingUserSummary[];
   participantIds: string[];
   manualInternalParticipants?: string[];
@@ -86,6 +95,8 @@ export interface MeetingCalendarEvent {
   location?: string | null;
   meetingLink?: string | null;
   primaryPicName?: string;
+  primaryPicNames?: string[];
+  primaryPics?: MeetingCalendarPic[];
   participantCount?: number;
   involvesHighlightedUser?: boolean;
   recurrenceGroupId?: string | null;
@@ -121,7 +132,9 @@ export interface MeetingInput {
   location: string | null;
   startAt: string;
   endAt: string;
-  primaryPicId: string;
+  /** Legacy single-PIC input kept for older payload consumers. */
+  primaryPicId?: string;
+  primaryPicIds: string[];
   picIds: string[];
   participantIds: string[];
   manualInternalParticipants?: string[];

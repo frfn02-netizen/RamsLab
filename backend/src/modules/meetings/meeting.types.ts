@@ -39,7 +39,10 @@ export interface Meeting {
   startAt: Date;
   endAt: Date;
   createdBy: ObjectId;
+  /** Legacy single PIC field. Still readable on pre-migration documents. */
   primaryPicId?: ObjectId;
+  /** Canonical multi-select PIC field. */
+  primaryPicIds?: ObjectId[];
   picIds?: ObjectId[];
   organizerId?: ObjectId;
   delegatedUserIds?: ObjectId[];
@@ -64,8 +67,16 @@ export interface Meeting {
 export interface MeetingUserSummary {
   id: string;
   displayName?: string;
+  /** Explicit alias used by reminder emails and other non-UI consumers. */
+  fullName?: string;
   email: string;
   role: UserRole;
+}
+
+export interface MeetingCalendarPic {
+  id: string;
+  fullName: string;
+  email: string;
 }
 
 export interface MeetingResponse {
@@ -79,9 +90,11 @@ export interface MeetingResponse {
   endAt: string;
   createdBy: MeetingUserSummary | null;
   primaryPicId?: string;
+  primaryPicIds: string[];
   picIds?: string[];
   pics?: MeetingUserSummary[];
   primaryPic?: MeetingUserSummary;
+  primaryPics: MeetingUserSummary[];
   participants: MeetingUserSummary[];
   participantIds: string[];
   manualInternalParticipants: string[];
@@ -120,7 +133,13 @@ export interface MeetingCalendarResponse {
   mode?: MeetingMode | null;
   location?: string | null;
   meetingLink?: string | null;
+  /** Legacy alias for the first primary PIC's display name. */
   primaryPicName?: string;
+  /** Every primary PIC display name, in selection order. */
+  primaryPicNames?: string[];
+  /** Hydrated primary PICs for agenda/detail consumers. */
+  primaryPics?: MeetingCalendarPic[];
+  participantCount?: number;
   involvesHighlightedUser?: boolean;
   recurrenceGroupId?: string | null;
   recurrenceRule?: MeetingRecurrenceRule | null;

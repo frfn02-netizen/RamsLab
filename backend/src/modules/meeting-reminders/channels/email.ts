@@ -21,6 +21,9 @@ export class EmailMeetingReminderChannel implements MeetingReminderChannelAdapte
       meeting: message.meeting,
       recipient: message.recipient,
       organizerName: message.organizerName,
+      ...(message.primaryPicNames
+        ? { primaryPicNames: message.primaryPicNames }
+        : {}),
       timezone: message.timezone,
       intervalMinutes: message.intervalMinutes,
     });

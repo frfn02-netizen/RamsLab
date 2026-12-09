@@ -64,6 +64,33 @@ export async function updateUserEmail(
   return result.matchedCount === 1;
 }
 
+/**
+ * Renames an internal login account. When the account owns a lecturer profile,
+ * the profile name is updated too so the directory and public page never drift.
+ */
+export async function renameInternalAccount(
+  userId: ObjectId,
+  fullName: string,
+): Promise<{
+  user: User | null;
+  profileUpdated: boolean;
+}> {
+  const now = new Date();
+  const user = await getUsersCollection().findOneAndUpdate(
+    { _id: userId, role: { $in: ["ADMIN", "DOSEN"] } },
+    { $set: { displayName: fullName.trim(), updatedAt: now } },
+    { returnDocument: "after" },
+  );
+  if (!user) return { user: null, profileUpdated: false };
+
+  const profile = await getDosenCollection().updateOne(
+    { userId },
+    { $set: { fullName: fullName.trim(), updatedAt: now } },
+  );
+
+  return { user, profileUpdated: profile.matchedCount === 1 };
+}
+
 export async function findUserById(id: string): Promise<User | null> {
   if (!ObjectId.isValid(id)) {
     return null;

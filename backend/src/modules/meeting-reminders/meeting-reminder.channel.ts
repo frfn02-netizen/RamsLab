@@ -12,6 +12,7 @@ export interface MeetingReminderMessage {
   meeting: Meeting;
   recipient: MeetingReminderRecipient;
   organizerName: string;
+  primaryPicNames?: string[];
   timezone: string;
   intervalMinutes: number;
 }

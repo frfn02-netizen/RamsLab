@@ -1,3 +1,4 @@
+import { ObjectId } from "mongodb";
 import { describe, expect, it } from "vitest";
 import {
   cancelMeetingSchema,
@@ -13,6 +14,7 @@ import {
   assertMeetingWindow,
   generateRecurringMeetingDates,
   getMeetingStatus,
+  meetingPrimaryPicIds,
 } from "../src/modules/meetings/meeting.service.js";
 
 const USER_ID = "00000000000000000000a002";
@@ -105,6 +107,79 @@ describe("meeting schema", () => {
         primaryPicId: USER_ID,
         picIds: [OTHER_ID],
       }).success,
+    ).toBe(false);
+  });
+
+  it("accepts multiple primary PICs through the canonical array field", () => {
+    const parsed = createMeetingSchema.parse({
+      ...BASE_CREATE,
+      title: "Multiple PICs",
+      primaryPicIds: [USER_ID, OTHER_ID],
+      picIds: [USER_ID, OTHER_ID],
+    });
+
+    expect(parsed.primaryPicIds).toEqual([USER_ID, OTHER_ID]);
+  });
+
+  it("accepts a legacy single primaryPicId without the array field", () => {
+    const parsed = createMeetingSchema.parse({
+      ...BASE_CREATE,
+      title: "Legacy PIC",
+    });
+
+    expect(parsed.primaryPicId).toBe(USER_ID);
+    expect(parsed.primaryPicIds).toBeUndefined();
+  });
+
+  it("rejects a meeting with no primary PIC at all", () => {
+    const { primaryPicId: _primaryPicId, ...withoutPic } = BASE_CREATE;
+    void _primaryPicId;
+
+    expect(
+      createMeetingSchema.safeParse({
+        ...withoutPic,
+        title: "No PIC",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects duplicate primary PIC ids", () => {
+    expect(
+      createMeetingSchema.safeParse({
+        ...BASE_CREATE,
+        title: "Duplicate primary PICs",
+        primaryPicIds: [USER_ID, USER_ID],
+        picIds: [USER_ID],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("requires every primary PIC to be included in the PIC list", () => {
+    expect(
+      createMeetingSchema.safeParse({
+        ...BASE_CREATE,
+        title: "One primary PIC is missing",
+        primaryPicIds: [USER_ID, OTHER_ID],
+        picIds: [USER_ID],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("validates multi-PIC updates against the updated PIC list", () => {
+    expect(
+      updateMeetingSchema.safeParse({
+        primaryPicIds: [USER_ID, OTHER_ID],
+        picIds: [USER_ID, OTHER_ID],
+      }).success,
+    ).toBe(true);
+    expect(
+      updateMeetingSchema.safeParse({
+        primaryPicIds: [USER_ID, OTHER_ID],
+        picIds: [USER_ID],
+      }).success,
+    ).toBe(false);
+    expect(
+      updateMeetingSchema.safeParse({ primaryPicIds: [] }).success,
     ).toBe(false);
   });
 
@@ -409,6 +484,40 @@ describe("recurring meeting dates", () => {
         { frequency: "WEEKLY", until: "2030-01-01" },
       ),
     ).toThrow(RECURRENCE_UNTIL_MESSAGE);
+  });
+});
+
+describe("meeting primary PIC normalization", () => {
+  it("returns the canonical multi-PIC array when present", () => {
+    const first = new ObjectId();
+    const second = new ObjectId();
+
+    expect(
+      meetingPrimaryPicIds({
+        primaryPicIds: [first, second],
+        primaryPicId: first,
+      }).map(String),
+    ).toEqual([first.toString(), second.toString()]);
+  });
+
+  it("upgrades a legacy document that only stores primaryPicId", () => {
+    const legacyId = new ObjectId();
+
+    expect(
+      meetingPrimaryPicIds({ primaryPicId: legacyId }).map(String),
+    ).toEqual([legacyId.toString()]);
+  });
+
+  it("returns an empty list when no PIC is stored", () => {
+    expect(meetingPrimaryPicIds({})).toEqual([]);
+  });
+
+  it("deduplicates repeated ids", () => {
+    const id = new ObjectId();
+
+    expect(
+      meetingPrimaryPicIds({ primaryPicIds: [id, id], primaryPicId: id }),
+    ).toHaveLength(1);
   });
 });
 
