@@ -73,7 +73,7 @@ function hasPathPrefix(pathname: string, prefix: string) {
   return path === prefix || path.startsWith(`${prefix}/`);
 }
 
-function isSafeInternalPath(pathname: string) {
+export function isSafeInternalPath(pathname: string) {
   return (
     pathname.startsWith("/") &&
     !pathname.startsWith("//") &&

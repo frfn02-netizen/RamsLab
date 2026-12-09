@@ -57,7 +57,7 @@ export default function PasswordInput({
         disabled={disabled}
         placeholder={placeholder}
         aria-describedby={ariaDescribedBy}
-        className={`${className} ${iconToggle ? "pr-12" : "pr-20"}`}
+        className={`${className} ${iconToggle ? "pr-11" : "pr-20"}`}
       />
       <button
         type="button"

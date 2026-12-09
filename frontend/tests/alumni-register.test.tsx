@@ -13,6 +13,9 @@ vi.mock("next/link", () => ({
     <a {...props}>{children}</a>
   ),
 }));
+vi.mock("next/image", () => ({
+  default: ({ alt }: { alt: string }) => <span role="img" aria-label={alt} />,
+}));
 vi.mock("@/components/providers/auth-providers", () => ({
   useAuth: () => ({ user: null, status: "unauthenticated", register }),
 }));
@@ -114,5 +117,68 @@ describe("alumni registration", () => {
     }
 
     expect(register).not.toHaveBeenCalled();
+  });
+
+  it("renders every required registration field", () => {
+    render(<AlumniRegisterPage />);
+
+    expect(
+      screen.getByRole("heading", { name: "Create Alumni Account" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Create Alumni Account" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Fill in your details to join the alumni network."),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Full Name")).toBeInTheDocument();
+    expect(screen.getByLabelText("Tahun Angkatan")).toBeInTheDocument();
+    expect(screen.getByLabelText("Email")).toBeInTheDocument();
+    expect(screen.getByLabelText("Password")).toBeInTheDocument();
+    expect(screen.getByLabelText("Confirm Password")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Sign in" }),
+    ).toHaveAttribute("href", "/alumni/login");
+  });
+
+  it("previews the P cohort while Tahun Angkatan is typed", () => {
+    render(<AlumniRegisterPage />);
+
+    expect(screen.getByText("P auto")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Tahun Angkatan"), {
+      target: { value: "2015" },
+    });
+    expect(screen.getByText("Cohort P55")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Tahun Angkatan"), {
+      target: { value: "2060" },
+    });
+    expect(screen.queryByText("Cohort P100")).not.toBeInTheDocument();
+    expect(screen.getByText("P auto")).toBeInTheDocument();
+  });
+
+  it("toggles password visibility independently per field", () => {
+    render(<AlumniRegisterPage />);
+
+    const password = screen.getByLabelText("Password");
+    const confirmPassword = screen.getByLabelText("Confirm Password");
+
+    expect(password).toHaveAttribute("type", "password");
+    expect(confirmPassword).toHaveAttribute("type", "password");
+
+    fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(password).toHaveAttribute("type", "text");
+    expect(confirmPassword).toHaveAttribute("type", "password");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show confirm password" }),
+    );
+    expect(password).toHaveAttribute("type", "text");
+    expect(confirmPassword).toHaveAttribute("type", "text");
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(password).toHaveAttribute("type", "password");
+    expect(confirmPassword).toHaveAttribute("type", "text");
   });
 });

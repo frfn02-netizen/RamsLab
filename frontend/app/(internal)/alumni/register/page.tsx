@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
@@ -8,6 +9,11 @@ import { useToast } from "@/components/providers/toast-providers";
 import { getUserFacingError } from "@/lib/api/errors";
 import { AuthLoadingSkeleton } from "@/components/skeletons";
 import PasswordInput from "@/components/password-input";
+import { assetPath } from "@/lib/asset-path";
+import { deriveAngkatanFromTahunAngkatan } from "@/lib/alumni-angkatan-suggestion";
+
+const fieldClass =
+  "h-12 w-full rounded-xl border border-slate-200/90 bg-slate-50/90 px-4 text-base text-[var(--charcoal)] outline-none transition-all placeholder:text-slate-400 focus:border-red-700 focus:bg-white focus:ring-4 focus:ring-red-700/10 sm:text-sm";
 
 function RegisterContent() {
   const router = useRouter();
@@ -26,6 +32,7 @@ function RegisterContent() {
     confirmPassword?: string;
   }>({});
   const [submitting, setSubmitting] = useState(false);
+  const cohort = deriveAngkatanFromTahunAngkatan(tahunAngkatan);
 
   useEffect(() => {
     if (status === "authenticated" && user) {
@@ -81,205 +88,225 @@ function RegisterContent() {
   }
 
   return (
-    <main className="grid min-h-screen bg-white lg:grid-cols-2">
-      <section className="relative isolate flex min-h-[16rem] items-end overflow-hidden bg-[var(--navy)] p-6 sm:min-h-[20rem] sm:p-10 lg:min-h-screen lg:items-center lg:p-14">
-        <div className="relative z-10 max-w-lg">
-          <p className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-red-200">
-            Alumni Network
-          </p>
-          <h2 className="mt-5 font-display text-3xl font-semibold leading-tight tracking-[-0.04em] text-white sm:text-4xl lg:text-5xl">
-            Join the RAMS Laboratory Alumni Network
-          </h2>
-          <span
-            className="mt-7 block h-0.5 w-12 bg-[var(--rams-red)]"
-            aria-hidden="true"
-          />
-          <p className="mt-6 max-w-md text-sm leading-7 text-white/70">
-            Create your account to connect with the laboratory community and
-            keep your professional profile current.
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#F6F5F2] px-4 py-8 sm:py-12">
+      <div
+        className="pointer-events-none absolute inset-0 opacity-60 [background-image:radial-gradient(rgba(15,23,42,0.10)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:radial-gradient(ellipse_at_center,black,transparent_78%)]"
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none absolute -right-24 -top-24 h-[26rem] w-[26rem] rounded-full bg-[radial-gradient(circle_at_center,rgba(185,28,28,0.10),transparent_70%)] blur-2xl"
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none absolute -bottom-32 -left-24 h-[24rem] w-[24rem] rounded-full bg-[radial-gradient(circle_at_center,rgba(11,32,56,0.07),transparent_70%)] blur-2xl"
+        aria-hidden="true"
+      />
+
+      <div className="relative z-10 w-full max-w-xl rounded-[26px] border border-slate-200/80 bg-white p-6 shadow-[0_20px_60px_-15px_rgba(15,23,42,0.08)] sm:p-10">
+        <div className="flex items-center gap-3">
+          <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-white shadow-sm">
+            <Image
+              src={assetPath("/assets/RamsLogoFIX.png")}
+              alt="RAMS Laboratory"
+              width={44}
+              height={44}
+              priority
+              className="h-9 w-9 object-contain"
+            />
+          </span>
+          <p className="font-mono text-[0.58rem] font-semibold uppercase leading-4 tracking-[0.13em] text-red-700 sm:text-[0.68rem] sm:tracking-[0.18em]">
+            RAMS Laboratory <span className="text-slate-300">·</span> Alumni
+            Network
           </p>
         </div>
-      </section>
 
-      <section className="flex min-h-[34rem] items-center justify-center bg-white px-5 py-12 sm:px-8 lg:min-h-screen lg:px-12 xl:px-20">
-        <div className="w-full max-w-[28rem]">
-          <div className="hero-entrance">
-            <p className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-[var(--rams-red)]">
-              RAMS Platform
-            </p>
-            <h1 className="mt-4 font-display text-3xl font-semibold tracking-[-0.04em] text-[var(--charcoal)] sm:text-4xl">
-              Create Alumni Account
-            </h1>
-            <p className="mt-3 max-w-sm text-sm leading-6 text-[var(--gray)]">
-              Fill in your details to join the alumni network.
-            </p>
+        <h1 className="mt-6 font-display text-3xl font-semibold tracking-[-0.04em] text-[var(--charcoal)] sm:text-[2.1rem]">
+          Create Alumni Account
+        </h1>
+        <p className="mt-2 text-sm leading-6 text-slate-500">
+          Fill in your details to join the alumni network.
+        </p>
 
-            <form
-              onSubmit={submit}
-              className="mt-9 space-y-5 border border-[#D3DBE2] bg-white p-6 shadow-[0_14px_34px_rgba(11,32,56,0.06)] sm:p-8"
-            >
-              <div>
-                <label
-                  htmlFor="fullName"
-                  className="mb-2 block text-sm font-semibold text-[var(--charcoal)]"
-                >
-                  Full Name
-                </label>
-                <input
-                  id="fullName"
-                  name="fullName"
-                  type="text"
-                  autoComplete="name"
-                  required
-                  value={fullName}
-                  onChange={(e) => {
-                    setFullName(e.target.value);
-                    setFieldErrors((c) => ({ ...c, fullName: undefined }));
-                  }}
-                  className="block w-full border border-[#D3DBE2] bg-white px-3.5 py-2.5 text-sm text-[var(--charcoal)] outline-none transition-colors focus:border-[var(--rams-red)] focus:ring-1 focus:ring-[var(--rams-red)]"
-                />
-                {fieldErrors.fullName && (
-                  <p className="mt-1 text-xs text-red-600">
-                    {fieldErrors.fullName}
-                  </p>
-                )}
-              </div>
-              <div>
+        <form onSubmit={submit} className="mt-8 space-y-5">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="fullName"
+                className="mb-2 block text-sm font-semibold text-slate-700"
+              >
+                Full Name
+              </label>
+              <input
+                id="fullName"
+                name="fullName"
+                type="text"
+                autoComplete="name"
+                required
+                value={fullName}
+                onChange={(e) => {
+                  setFullName(e.target.value);
+                  setFieldErrors((c) => ({ ...c, fullName: undefined }));
+                }}
+                className={fieldClass}
+              />
+              {fieldErrors.fullName && (
+                <p className="mt-1.5 text-xs text-red-600">
+                  {fieldErrors.fullName}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-2">
                 <label
                   htmlFor="tahunAngkatan"
-                  className="mb-2 block text-sm font-semibold text-[var(--charcoal)]"
+                  className="block text-sm font-semibold text-slate-700"
                 >
                   Tahun Angkatan
                 </label>
-                <input
-                  id="tahunAngkatan"
-                  name="tahunAngkatan"
-                  type="number"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  required
-                  min="1961"
-                  max="2059"
-                  placeholder="e.g. 2015"
-                  value={tahunAngkatan}
-                  onChange={(e) => {
-                    setTahunAngkatan(e.target.value);
-                    setFieldErrors((c) => ({
-                      ...c,
-                      tahunAngkatan: undefined,
-                    }));
-                  }}
-                  className="block w-full border border-[#D3DBE2] bg-white px-3.5 py-2.5 text-sm text-[var(--charcoal)] outline-none transition-colors focus:border-[var(--rams-red)] focus:ring-1 focus:ring-[var(--rams-red)]"
-                />
-                <p className="mt-1 text-xs text-[var(--gray)]">
-                  P is calculated automatically from this year.
+                <span
+                  aria-live="polite"
+                  className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] ${
+                    cohort !== undefined
+                      ? "border-red-200/80 bg-red-50 text-red-700"
+                      : "border-slate-200 bg-slate-50 text-slate-400"
+                  }`}
+                >
+                  {cohort !== undefined ? `Cohort P${cohort}` : "P auto"}
+                </span>
+              </div>
+              <input
+                id="tahunAngkatan"
+                name="tahunAngkatan"
+                type="number"
+                inputMode="numeric"
+                autoComplete="off"
+                required
+                min="1961"
+                max="2059"
+                placeholder="e.g. 2015"
+                value={tahunAngkatan}
+                onChange={(e) => {
+                  setTahunAngkatan(e.target.value);
+                  setFieldErrors((c) => ({
+                    ...c,
+                    tahunAngkatan: undefined,
+                  }));
+                }}
+                className={fieldClass}
+              />
+              {fieldErrors.tahunAngkatan && (
+                <p className="mt-1.5 text-xs text-red-600">
+                  {fieldErrors.tahunAngkatan}
                 </p>
-                {fieldErrors.tahunAngkatan && (
-                  <p className="mt-1 text-xs text-red-600">
-                    {fieldErrors.tahunAngkatan}
-                  </p>
-                )}
-              </div>
-              <div>
-                <label
-                  htmlFor="email"
-                  className="mb-2 block text-sm font-semibold text-[var(--charcoal)]"
-                >
-                  Email
-                </label>
-                <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setFieldErrors((c) => ({ ...c, email: undefined }));
-                  }}
-                  className="block w-full border border-[#D3DBE2] bg-white px-3.5 py-2.5 text-sm text-[var(--charcoal)] outline-none transition-colors focus:border-[var(--rams-red)] focus:ring-1 focus:ring-[var(--rams-red)]"
-                />
-                {fieldErrors.email && (
-                  <p className="mt-1 text-xs text-red-600">
-                    {fieldErrors.email}
-                  </p>
-                )}
-              </div>
-              <div>
-                <label
-                  htmlFor="password"
-                  className="mb-2 block text-sm font-semibold text-[var(--charcoal)]"
-                >
-                  Password
-                </label>
-                <PasswordInput
-                  id="password"
-                  name="password"
-                  autoComplete="new-password"
-                  required
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    setFieldErrors((c) => ({ ...c, password: undefined }));
-                  }}
-                  className="block w-full border border-[#D3DBE2] bg-white px-3.5 py-2.5 text-sm text-[var(--charcoal)] outline-none transition-colors focus:border-[var(--rams-red)] focus:ring-1 focus:ring-[var(--rams-red)]"
-                />
-                {fieldErrors.password && (
-                  <p className="mt-1 text-xs text-red-600">
-                    {fieldErrors.password}
-                  </p>
-                )}
-              </div>
-              <div>
-                <label
-                  htmlFor="confirmPassword"
-                  className="mb-2 block text-sm font-semibold text-[var(--charcoal)]"
-                >
-                  Confirm Password
-                </label>
-                <PasswordInput
-                  id="confirmPassword"
-                  name="confirmPassword"
-                  autoComplete="new-password"
-                  required
-                  value={confirmPassword}
-                  onChange={(e) => {
-                    setConfirmPassword(e.target.value);
-                    setFieldErrors((c) => ({
-                      ...c,
-                      confirmPassword: undefined,
-                    }));
-                  }}
-                  className="block w-full border border-[#D3DBE2] bg-white px-3.5 py-2.5 text-sm text-[var(--charcoal)] outline-none transition-colors focus:border-[var(--rams-red)] focus:ring-1 focus:ring-[var(--rams-red)]"
-                />
-                {fieldErrors.confirmPassword && (
-                  <p className="mt-1 text-xs text-red-600">
-                    {fieldErrors.confirmPassword}
-                  </p>
-                )}
-              </div>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="flex h-11 w-full items-center justify-center bg-[var(--rams-red)] text-sm font-bold text-white transition-colors hover:bg-[var(--rams-red-dark)] disabled:opacity-60"
-              >
-                {submitting ? "Creating Account…" : "Create Alumni Account"}
-              </button>
-            </form>
-
-            <p className="mt-6 text-center text-sm text-[var(--gray)]">
-              Already have an account?{" "}
-              <Link
-                href="/alumni/login"
-                className="font-semibold text-[var(--rams-red)] hover:text-[var(--navy)]"
-              >
-                Login
-              </Link>
-            </p>
+              )}
+            </div>
           </div>
-        </div>
-      </section>
+
+          <div>
+            <label
+              htmlFor="email"
+              className="mb-2 block text-sm font-semibold text-slate-700"
+            >
+              Email
+            </label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setFieldErrors((c) => ({ ...c, email: undefined }));
+              }}
+              className={fieldClass}
+            />
+            {fieldErrors.email && (
+              <p className="mt-1.5 text-xs text-red-600">
+                {fieldErrors.email}
+              </p>
+            )}
+          </div>
+
+          <div>
+            <label
+              htmlFor="password"
+              className="mb-2 block text-sm font-semibold text-slate-700"
+            >
+              Password
+            </label>
+            <PasswordInput
+              id="password"
+              name="password"
+              autoComplete="new-password"
+              required
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setFieldErrors((c) => ({ ...c, password: undefined }));
+              }}
+              className={fieldClass}
+              toggleStyle="icon"
+            />
+            {fieldErrors.password && (
+              <p className="mt-1.5 text-xs text-red-600">
+                {fieldErrors.password}
+              </p>
+            )}
+          </div>
+
+          <div>
+            <label
+              htmlFor="confirmPassword"
+              className="mb-2 block text-sm font-semibold text-slate-700"
+            >
+              Confirm Password
+            </label>
+            <PasswordInput
+              id="confirmPassword"
+              name="confirmPassword"
+              autoComplete="new-password"
+              required
+              value={confirmPassword}
+              onChange={(e) => {
+                setConfirmPassword(e.target.value);
+                setFieldErrors((c) => ({
+                  ...c,
+                  confirmPassword: undefined,
+                }));
+              }}
+              className={fieldClass}
+              toggleStyle="icon"
+              label="confirm password"
+            />
+            {fieldErrors.confirmPassword && (
+              <p className="mt-1.5 text-xs text-red-600">
+                {fieldErrors.confirmPassword}
+              </p>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="flex h-12 w-full items-center justify-center rounded-xl bg-[#B91C1C] text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#991B1B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2 disabled:opacity-60"
+          >
+            {submitting ? "Creating Account…" : "Create Alumni Account"}
+          </button>
+        </form>
+
+        <p className="mt-6 text-center text-sm text-slate-500">
+          Already have an account?{" "}
+          <Link
+            href="/alumni/login"
+            className="font-semibold text-red-700 transition hover:text-[var(--navy)]"
+          >
+            Sign in
+          </Link>
+        </p>
+      </div>
     </main>
   );
 }
