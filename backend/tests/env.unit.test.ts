@@ -84,4 +84,59 @@ describe("environment schema", () => {
       issueVariables({ ...completeProductionEnv, MAILJET_DRY_RUN: "false" }),
     ).toEqual([]);
   });
+
+  it("defaults reminder intervals and cron cadence", () => {
+    const parsed = envSchema.safeParse(required);
+
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    expect(parsed.data.MEETING_REMINDER_INTERVALS_MINUTES).toEqual([
+      1440, 60, 15,
+    ]);
+    expect(parsed.data.MEETING_REMINDER_CRON_SCHEDULE).toBe("* * * * *");
+  });
+
+  it("parses, deduplicates, and sorts custom reminder intervals", () => {
+    const parsed = envSchema.safeParse({
+      ...required,
+      MEETING_REMINDER_INTERVALS_MINUTES: "5, 30, 30, 1440",
+    });
+
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    expect(parsed.data.MEETING_REMINDER_INTERVALS_MINUTES).toEqual([
+      1440, 30, 5,
+    ]);
+  });
+
+  it("treats a blank reminder interval list as the default", () => {
+    const parsed = envSchema.safeParse({
+      ...required,
+      MEETING_REMINDER_INTERVALS_MINUTES: "   ",
+    });
+
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    expect(parsed.data.MEETING_REMINDER_INTERVALS_MINUTES).toEqual([
+      1440, 60, 15,
+    ]);
+  });
+
+  it("rejects invalid reminder intervals and cron schedules", () => {
+    for (const invalid of ["0", "abc", ",", "10081"]) {
+      expect(
+        issueVariables({
+          ...required,
+          MEETING_REMINDER_INTERVALS_MINUTES: invalid,
+        }),
+      ).toContain("MEETING_REMINDER_INTERVALS_MINUTES");
+    }
+
+    expect(
+      issueVariables({
+        ...required,
+        MEETING_REMINDER_CRON_SCHEDULE: "not a cron expression",
+      }),
+    ).toContain("MEETING_REMINDER_CRON_SCHEDULE");
+  });
 });

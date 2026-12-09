@@ -1,19 +1,18 @@
 export const MEETING_REMINDER_COLLECTION = "meeting_reminder_deliveries";
 
-export const MEETING_REMINDER_INTERVALS_MINUTES = [1440, 60, 15] as const;
-export type MeetingReminderIntervalMinutes =
-  (typeof MEETING_REMINDER_INTERVALS_MINUTES)[number];
+export const DEFAULT_MEETING_REMINDER_INTERVALS_MINUTES = [1440, 60, 15] as const;
 
-export const MEETING_REMINDER_GRACE_MINUTES: Record<
-  MeetingReminderIntervalMinutes,
-  number
-> = {
+export const MEETING_REMINDER_MIN_INTERVAL_MINUTES = 1;
+export const MEETING_REMINDER_MAX_INTERVAL_MINUTES = 10_080;
+
+export const MEETING_REMINDER_GRACE_MINUTES: Record<number, number> = {
   1440: 60,
   60: 10,
   15: 5,
 };
 
 export const MEETING_REMINDER_TIMEZONE = "Asia/Jakarta";
+export const MEETING_REMINDER_DEFAULT_CRON_SCHEDULE = "* * * * *";
 export const MEETING_REMINDER_DEFAULT_POLL_MS = 60_000;
 export const MEETING_REMINDER_MAX_ATTEMPTS = 4;
 export const MEETING_REMINDER_LEASE_MS = 120_000;

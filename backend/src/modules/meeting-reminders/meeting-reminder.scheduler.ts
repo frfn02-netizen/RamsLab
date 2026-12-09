@@ -10,7 +10,6 @@ import {
   type MeetingReminderLogger,
 } from "./meeting-reminder.service.js";
 
-export const MEETING_REMINDER_SCHEDULE = "* * * * *";
 export const MEETING_REMINDER_SCHEDULER_NAME = "meeting-reminder-scheduler";
 
 type MeetingReminderCycleRunner = typeof runMeetingReminderCycle;
@@ -45,9 +44,9 @@ export function startMeetingReminderScheduler(
     return;
   }
 
-  let timezone: string;
+  let config: ReturnType<typeof readMeetingReminderConfig>;
   try {
-    timezone = readMeetingReminderConfig().timezone;
+    config = readMeetingReminderConfig();
   } catch (error) {
     logger.error(
       "Meeting reminder scheduler was not started because its configuration is invalid",
@@ -60,7 +59,7 @@ export function startMeetingReminderScheduler(
   const schedule = options.schedule ?? cron.schedule;
 
   scheduledTask = schedule(
-    MEETING_REMINDER_SCHEDULE,
+    config.cronSchedule,
     async () => {
       if (isRunning) {
         logger.warn(
@@ -81,11 +80,11 @@ export function startMeetingReminderScheduler(
         isRunning = false;
       }
     },
-    { name: MEETING_REMINDER_SCHEDULER_NAME, timezone },
+    { name: MEETING_REMINDER_SCHEDULER_NAME, timezone: config.timezone },
   );
 
   logger.info(
-    `Meeting reminder scheduler started (${MEETING_REMINDER_SCHEDULE}, ${timezone})`,
+    `Meeting reminder scheduler started (${config.cronSchedule}, ${config.timezone})`,
   );
 }
 

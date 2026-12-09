@@ -2,9 +2,9 @@ import type { ScheduledTask, TaskContext, TaskFn, TaskOptions } from "node-cron"
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { readMeetingReminderConfig } from "../src/config/meeting-reminders.js";
+import { MEETING_REMINDER_DEFAULT_CRON_SCHEDULE } from "../src/modules/meeting-reminders/meeting-reminder.constants.js";
 import {
   isMeetingReminderCycleRunning,
-  MEETING_REMINDER_SCHEDULE,
   startMeetingReminderScheduler,
   stopMeetingReminderScheduler,
 } from "../src/modules/meeting-reminders/meeting-reminder.scheduler.js";
@@ -56,7 +56,7 @@ describe("meeting reminder scheduler", () => {
 
     startMeetingReminderScheduler({ runCycle, logger, schedule });
 
-    expect(state.expression).toBe(MEETING_REMINDER_SCHEDULE);
+    expect(state.expression).toBe(MEETING_REMINDER_DEFAULT_CRON_SCHEDULE);
     expect(state.expression).toBe("* * * * *");
     expect(state.options).toMatchObject({
       name: "meeting-reminder-scheduler",
@@ -141,5 +141,20 @@ describe("meeting reminder scheduler", () => {
 
     startMeetingReminderScheduler({ runCycle, logger, schedule });
     expect(state.scheduleCalls).toBe(2);
+  });
+
+  it("honors a cron schedule overridden in the environment", () => {
+    process.env.MEETING_REMINDER_CRON_SCHEDULE = "*/5 * * * *";
+    try {
+      const { state, schedule } = captureSchedule();
+      const logger = makeLogger();
+      const runCycle = vi.fn(async () => emptySummary);
+
+      startMeetingReminderScheduler({ runCycle, logger, schedule });
+
+      expect(state.expression).toBe("*/5 * * * *");
+    } finally {
+      delete process.env.MEETING_REMINDER_CRON_SCHEDULE;
+    }
   });
 });

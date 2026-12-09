@@ -32,7 +32,11 @@ import {
   cleanupObsoleteDeliveries,
   runMeetingReminderCycle,
 } from "../src/modules/meeting-reminders/meeting-reminder.service.js";
-import { MEETING_REMINDER_TIMEZONE } from "../src/modules/meeting-reminders/meeting-reminder.constants.js";
+import {
+  DEFAULT_MEETING_REMINDER_INTERVALS_MINUTES,
+  MEETING_REMINDER_DEFAULT_CRON_SCHEDULE,
+  MEETING_REMINDER_TIMEZONE,
+} from "../src/modules/meeting-reminders/meeting-reminder.constants.js";
 
 const ORGANIZER_ID = new ObjectId("00000000000000000000d001");
 const PARTICIPANT_ID = new ObjectId("00000000000000000000d002");
@@ -59,6 +63,8 @@ const silentLogger = {
 };
 
 const config = {
+  intervals: [...DEFAULT_MEETING_REMINDER_INTERVALS_MINUTES],
+  cronSchedule: MEETING_REMINDER_DEFAULT_CRON_SCHEDULE,
   pollMs: 60_000,
   timezone: MEETING_REMINDER_TIMEZONE,
   maxAttempts: 4,

@@ -1,7 +1,13 @@
+import cron from "node-cron";
+
 import {
+  DEFAULT_MEETING_REMINDER_INTERVALS_MINUTES,
+  MEETING_REMINDER_DEFAULT_CRON_SCHEDULE,
   MEETING_REMINDER_DEFAULT_POLL_MS,
   MEETING_REMINDER_LEASE_MS,
   MEETING_REMINDER_MAX_ATTEMPTS,
+  MEETING_REMINDER_MAX_INTERVAL_MINUTES,
+  MEETING_REMINDER_MIN_INTERVAL_MINUTES,
   MEETING_REMINDER_RETRY_BASE_MS,
   MEETING_REMINDER_RETRY_CAP_MS,
   MEETING_REMINDER_TIMEZONE,
@@ -9,12 +15,25 @@ import {
 import { env as validatedEnv } from "./env.js";
 
 export interface MeetingReminderRuntimeConfig {
+  intervals: number[];
+  cronSchedule: string;
   pollMs: number;
   timezone: string;
   maxAttempts: number;
   leaseMs: number;
   retryBaseMs: number;
   retryCapMs: number;
+}
+
+export interface MeetingReminderEnv {
+  MEETING_REMINDER_INTERVALS_MINUTES?: string | number[];
+  MEETING_REMINDER_CRON_SCHEDULE?: string;
+  MEETING_REMINDER_POLL_MS?: string;
+  MEETING_REMINDER_TIMEZONE?: string;
+  MEETING_REMINDER_MAX_ATTEMPTS?: string;
+  MEETING_REMINDER_LEASE_MS?: string;
+  MEETING_REMINDER_RETRY_BASE_MS?: string;
+  MEETING_REMINDER_RETRY_CAP_MS?: string;
 }
 
 function readInteger(
@@ -45,8 +64,64 @@ function readTimezone(value: string | undefined): string {
   return timezone;
 }
 
+function sortIntervals(intervals: readonly number[]): number[] {
+  return [...new Set(intervals)].sort((left, right) => right - left);
+}
+
+function readIntervals(value: string | number[] | undefined): number[] {
+  if (Array.isArray(value)) {
+    return sortIntervals(value);
+  }
+
+  if (value === undefined || value.trim() === "") {
+    return [...DEFAULT_MEETING_REMINDER_INTERVALS_MINUTES];
+  }
+
+  const parts = value
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  if (parts.length === 0) {
+    throw new Error(
+      "MEETING_REMINDER_INTERVALS_MINUTES must include at least one interval",
+    );
+  }
+
+  const intervals = parts.map((part) => {
+    if (!/^\d+$/.test(part)) {
+      throw new Error(
+        "MEETING_REMINDER_INTERVALS_MINUTES must be a comma-separated list of positive integers",
+      );
+    }
+    const minutes = Number(part);
+    if (
+      !Number.isSafeInteger(minutes) ||
+      minutes < MEETING_REMINDER_MIN_INTERVAL_MINUTES ||
+      minutes > MEETING_REMINDER_MAX_INTERVAL_MINUTES
+    ) {
+      throw new Error(
+        `MEETING_REMINDER_INTERVALS_MINUTES entries must be between ${MEETING_REMINDER_MIN_INTERVAL_MINUTES} and ${MEETING_REMINDER_MAX_INTERVAL_MINUTES} minutes`,
+      );
+    }
+    return minutes;
+  });
+
+  return sortIntervals(intervals);
+}
+
+function readCronSchedule(value: string | undefined): string {
+  const schedule = value?.trim() || MEETING_REMINDER_DEFAULT_CRON_SCHEDULE;
+  if (!cron.validate(schedule)) {
+    throw new Error(
+      "MEETING_REMINDER_CRON_SCHEDULE must be a valid cron expression",
+    );
+  }
+  return schedule;
+}
+
 export function readMeetingReminderConfig(
-  env: NodeJS.ProcessEnv = validatedEnv,
+  env: MeetingReminderEnv = validatedEnv,
 ): MeetingReminderRuntimeConfig {
   const retryBaseMs = readInteger(
     env.MEETING_REMINDER_RETRY_BASE_MS,
@@ -64,6 +139,8 @@ export function readMeetingReminderConfig(
   );
 
   return {
+    intervals: readIntervals(env.MEETING_REMINDER_INTERVALS_MINUTES),
+    cronSchedule: readCronSchedule(env.MEETING_REMINDER_CRON_SCHEDULE),
     pollMs: readInteger(
       env.MEETING_REMINDER_POLL_MS,
       MEETING_REMINDER_DEFAULT_POLL_MS,

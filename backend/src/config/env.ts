@@ -1,6 +1,14 @@
 import "dotenv/config";
 
+import cron from "node-cron";
 import { z } from "zod";
+
+import {
+  DEFAULT_MEETING_REMINDER_INTERVALS_MINUTES,
+  MEETING_REMINDER_DEFAULT_CRON_SCHEDULE,
+  MEETING_REMINDER_MAX_INTERVAL_MINUTES,
+  MEETING_REMINDER_MIN_INTERVAL_MINUTES,
+} from "../modules/meeting-reminders/meeting-reminder.constants.js";
 
 /** A required string variable that must not be empty after trimming. */
 function requiredString(name: string) {
@@ -43,6 +51,80 @@ function optionalLowercaseEnum<T extends [string, ...string[]]>(
         error: `${name} must be one of ${values.join(", ")}`,
       })
       .optional(),
+  );
+}
+
+/**
+ * Comma-separated reminder lead times in minutes. Unset or blank values fall
+ * back to the approved defaults; parsed values are deduplicated and sorted
+ * from the longest lead time to the shortest.
+ */
+function meetingReminderIntervals() {
+  return z
+    .string()
+    .optional()
+    .transform((value, context) => {
+      if (value === undefined || value.trim() === "") {
+        return [...DEFAULT_MEETING_REMINDER_INTERVALS_MINUTES];
+      }
+
+      const parts = value
+        .split(",")
+        .map((part) => part.trim())
+        .filter(Boolean);
+
+      if (parts.length === 0) {
+        context.addIssue({
+          code: "custom",
+          message:
+            "MEETING_REMINDER_INTERVALS_MINUTES must include at least one interval",
+        });
+        return z.NEVER;
+      }
+
+      const intervals: number[] = [];
+      for (const part of parts) {
+        if (!/^\d+$/.test(part)) {
+          context.addIssue({
+            code: "custom",
+            message:
+              "MEETING_REMINDER_INTERVALS_MINUTES must be a comma-separated list of positive integers",
+          });
+          return z.NEVER;
+        }
+
+        const minutes = Number(part);
+        if (
+          !Number.isSafeInteger(minutes) ||
+          minutes < MEETING_REMINDER_MIN_INTERVAL_MINUTES ||
+          minutes > MEETING_REMINDER_MAX_INTERVAL_MINUTES
+        ) {
+          context.addIssue({
+            code: "custom",
+            message: `MEETING_REMINDER_INTERVALS_MINUTES entries must be between ${MEETING_REMINDER_MIN_INTERVAL_MINUTES} and ${MEETING_REMINDER_MAX_INTERVAL_MINUTES} minutes`,
+          });
+          return z.NEVER;
+        }
+
+        intervals.push(minutes);
+      }
+
+      return [...new Set(intervals)].sort((left, right) => right - left);
+    });
+}
+
+function meetingReminderCronSchedule() {
+  return z.preprocess(
+    (value) =>
+      typeof value === "string" && value.trim() === "" ? undefined : value,
+    z
+      .string()
+      .trim()
+      .default(MEETING_REMINDER_DEFAULT_CRON_SCHEDULE)
+      .refine(
+        (value) => cron.validate(value),
+        "MEETING_REMINDER_CRON_SCHEDULE must be a valid cron expression",
+      ),
   );
 }
 
@@ -92,6 +174,8 @@ const baseEnvSchema = z.object({
   // ---------------------------------------------------------------------------
   // Meeting reminders
   // ---------------------------------------------------------------------------
+  MEETING_REMINDER_INTERVALS_MINUTES: meetingReminderIntervals(),
+  MEETING_REMINDER_CRON_SCHEDULE: meetingReminderCronSchedule(),
   MEETING_REMINDER_POLL_MS: optionalIntegerString(
     "MEETING_REMINDER_POLL_MS",
     1_000,

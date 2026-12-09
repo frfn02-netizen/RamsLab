@@ -5,10 +5,7 @@ import {
 } from "mongodb";
 
 import { getDatabase } from "../../config/database.js";
-import {
-  MEETING_REMINDER_COLLECTION,
-  MEETING_REMINDER_INTERVALS_MINUTES,
-} from "./meeting-reminder.constants.js";
+import { MEETING_REMINDER_COLLECTION } from "./meeting-reminder.constants.js";
 import type { MeetingReminderDelivery } from "./meeting-reminder.types.js";
 
 export const MEETING_REMINDER_INDEX_SPECS = [
@@ -109,7 +106,5 @@ export async function createMeetingReminderIndexes(
     }
   }
 
-  console.log(
-    `Meeting reminder indexes verified for ${MEETING_REMINDER_INTERVALS_MINUTES.length} intervals`,
-  );
+  console.log("Meeting reminder indexes verified");
 }

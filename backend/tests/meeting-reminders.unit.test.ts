@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { readMeetingReminderConfig } from "../src/config/meeting-reminders.js";
 import {
-  MEETING_REMINDER_INTERVALS_MINUTES,
+  DEFAULT_MEETING_REMINDER_INTERVALS_MINUTES,
+  MEETING_REMINDER_DEFAULT_CRON_SCHEDULE,
   MEETING_REMINDER_TIMEZONE,
 } from "../src/modules/meeting-reminders/meeting-reminder.constants.js";
 import {
@@ -34,6 +35,8 @@ const silentLogger = {
 
 function runtimeConfig(overrides: Record<string, unknown> = {}) {
   return {
+    intervals: [...DEFAULT_MEETING_REMINDER_INTERVALS_MINUTES],
+    cronSchedule: MEETING_REMINDER_DEFAULT_CRON_SCHEDULE,
     pollMs: 60_000,
     timezone: MEETING_REMINDER_TIMEZONE,
     maxAttempts: 4,
@@ -64,6 +67,8 @@ describe("meeting reminder configuration", () => {
     const config = readMeetingReminderConfig({});
 
     expect(config).toMatchObject({
+      intervals: [1440, 60, 15],
+      cronSchedule: "* * * * *",
       timezone: "Asia/Jakarta",
       pollMs: 60_000,
       maxAttempts: 4,
@@ -71,6 +76,16 @@ describe("meeting reminder configuration", () => {
       retryBaseMs: 60_000,
       retryCapMs: 900_000,
     });
+  });
+
+  it("accepts comma-separated interval and cron overrides", () => {
+    const config = readMeetingReminderConfig({
+      MEETING_REMINDER_INTERVALS_MINUTES: "30, 5, 30",
+      MEETING_REMINDER_CRON_SCHEDULE: "*/5 * * * *",
+    });
+
+    expect(config.intervals).toEqual([30, 5]);
+    expect(config.cronSchedule).toBe("*/5 * * * *");
   });
 
   it("accepts explicit integer settings", () => {
@@ -112,13 +127,29 @@ describe("meeting reminder configuration", () => {
       }),
     ).toThrow("MEETING_REMINDER_RETRY_CAP_MS");
   });
+
+  it("rejects invalid interval lists and cron schedules", () => {
+    for (const invalid of ["0", "abc", ",", "10081", "1.5"]) {
+      expect(() =>
+        readMeetingReminderConfig({
+          MEETING_REMINDER_INTERVALS_MINUTES: invalid,
+        }),
+      ).toThrow("MEETING_REMINDER_INTERVALS_MINUTES");
+    }
+
+    expect(() =>
+      readMeetingReminderConfig({
+        MEETING_REMINDER_CRON_SCHEDULE: "not a cron expression",
+      }),
+    ).toThrow("MEETING_REMINDER_CRON_SCHEDULE");
+  });
 });
 
 describe("reminder interval and grace calculations", () => {
   const startAt = new Date("2030-06-01T12:00:00.000Z");
 
-  it("computes the three approved intervals", () => {
-    expect(MEETING_REMINDER_INTERVALS_MINUTES).toEqual([1440, 60, 15]);
+  it("computes the three approved default intervals", () => {
+    expect(DEFAULT_MEETING_REMINDER_INTERVALS_MINUTES).toEqual([1440, 60, 15]);
     expect(computeScheduledFor(startAt, 1440).toISOString()).toBe(
       "2030-05-31T12:00:00.000Z",
     );
@@ -134,6 +165,14 @@ describe("reminder interval and grace calculations", () => {
     expect(getReminderGraceMinutes(1440)).toBe(60);
     expect(getReminderGraceMinutes(60)).toBe(10);
     expect(getReminderGraceMinutes(15)).toBe(5);
+  });
+
+  it("computes proportional grace windows for custom intervals", () => {
+    expect(getReminderGraceMinutes(30)).toBe(10);
+    expect(getReminderGraceMinutes(5)).toBe(2);
+    expect(getReminderGraceMinutes(1)).toBe(2);
+    expect(getReminderGraceMinutes(120)).toBe(40);
+    expect(getReminderGraceMinutes(10080)).toBe(60);
   });
 
   it("closes the grace window exactly at its boundary and at startAt", () => {
@@ -359,8 +398,11 @@ describe("email template", () => {
 
   it("labels each configured lead time clearly", () => {
     expect(formatReminderLeadTime(1440)).toBe("in 24 hours");
+    expect(formatReminderLeadTime(120)).toBe("in 2 hours");
     expect(formatReminderLeadTime(60)).toBe("in 1 hour");
+    expect(formatReminderLeadTime(30)).toBe("in 30 minutes");
     expect(formatReminderLeadTime(15)).toBe("in 15 minutes");
+    expect(formatReminderLeadTime(5)).toBe("in 5 minutes");
   });
 
   it("omits unsafe meeting links", () => {

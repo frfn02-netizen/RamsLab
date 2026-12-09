@@ -15,7 +15,6 @@ import type {
 } from "./meeting-reminder.channel.js";
 import {
   MEETING_REMINDER_GRACE_MINUTES,
-  MEETING_REMINDER_INTERVALS_MINUTES,
   MINUTE_MS,
 } from "./meeting-reminder.constants.js";
 import {
@@ -103,11 +102,12 @@ export function computeScheduledFor(
 }
 
 export function getReminderGraceMinutes(intervalMinutes: number): number {
-  return (
-    MEETING_REMINDER_GRACE_MINUTES[
-      intervalMinutes as keyof typeof MEETING_REMINDER_GRACE_MINUTES
-    ] ?? 0
-  );
+  const approvedGrace = MEETING_REMINDER_GRACE_MINUTES[intervalMinutes];
+  if (approvedGrace !== undefined) return approvedGrace;
+
+  // Custom .env intervals use a proportional grace window: a third of the
+  // lead time, clamped between 2 and 60 minutes.
+  return Math.min(60, Math.max(2, Math.floor(intervalMinutes / 3)));
 }
 
 export function isInitialReminderWindowOpen(options: {
@@ -141,16 +141,13 @@ function activeLogger(logger?: MeetingReminderLogger): MeetingReminderLogger {
   return logger ?? console;
 }
 
-function maxIntervalMinutes(): number {
-  return Math.max(...MEETING_REMINDER_INTERVALS_MINUTES);
-}
-
 export function meetingReminderHorizonEnd(
   now: Date,
   config: MeetingReminderRuntimeConfig,
 ): Date {
-  const intervalMs = maxIntervalMinutes() * MINUTE_MS;
-  const graceMs = getReminderGraceMinutes(maxIntervalMinutes()) * MINUTE_MS;
+  const longestInterval = Math.max(...config.intervals);
+  const intervalMs = longestInterval * MINUTE_MS;
+  const graceMs = getReminderGraceMinutes(longestInterval) * MINUTE_MS;
   return new Date(now.getTime() + intervalMs + graceMs + config.pollMs);
 }
 
@@ -175,7 +172,7 @@ async function reconcileMeetingDeliveries(
   meeting: Meeting,
   context: ReconcileContext,
 ): Promise<void> {
-  const { now, logger, summary } = context;
+  const { now, config, logger, summary } = context;
   const recipients = await resolveMeetingReminderRecipients(meeting);
 
   summary.cancelledDeliveries += await cancelStalePendingReminders({
@@ -185,7 +182,7 @@ async function reconcileMeetingDeliveries(
   });
   summary.cancelledDeliveries += await cancelPendingRemindersForIntervalsNotIn({
     meetingId: meeting._id,
-    intervals: MEETING_REMINDER_INTERVALS_MINUTES,
+    intervals: config.intervals,
     now,
   });
   summary.cancelledDeliveries +=
@@ -200,7 +197,7 @@ async function reconcileMeetingDeliveries(
   const createdBefore = summary.createdDeliveries;
   const revivedBefore = summary.revivedDeliveries;
 
-  for (const intervalMinutes of MEETING_REMINDER_INTERVALS_MINUTES) {
+  for (const intervalMinutes of config.intervals) {
     const scheduledFor = computeScheduledFor(meeting.startAt, intervalMinutes);
     const graceMs = getReminderGraceMinutes(intervalMinutes) * MINUTE_MS;
     const windowOpen = isInitialReminderWindowOpen({
@@ -259,7 +256,7 @@ async function reconcileMeetingDeliveries(
     logger.info("Meeting reminder deliveries reconciled", {
       meetingId: meeting._id?.toString() ?? null,
       recipientCount: recipients.length,
-      intervals: MEETING_REMINDER_INTERVALS_MINUTES,
+      intervals: config.intervals,
     });
   }
 }
@@ -534,9 +531,7 @@ export async function cleanupObsoleteDeliveries(options: {
     const meetingById = new Map(
       meetings.map((meeting) => [meeting._id?.toString() ?? "", meeting]),
     );
-    const configuredIntervals = new Set<number>(
-      MEETING_REMINDER_INTERVALS_MINUTES,
-    );
+    const configuredIntervals = new Set<number>(options.config.intervals);
 
     for (const delivery of pending) {
       const meeting = meetingById.get(delivery.meetingId.toString());
