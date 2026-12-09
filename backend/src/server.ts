@@ -17,6 +17,10 @@ import { createMeetingIndexes } from "./modules/meetings/meeting.index.js";
 import { createAuthIndexes } from "./modules/auth/auth.index.js";
 import { createMeetingReminderIndexes } from "./modules/meeting-reminders/meeting-reminder.index.js";
 import {
+  startMeetingReminderScheduler,
+  stopMeetingReminderScheduler,
+} from "./modules/meeting-reminders/meeting-reminder.scheduler.js";
+import {
   getMailjetConfigurationDiagnostics,
   isMailjetConfigured,
 } from "./lib/mailjet.js";
@@ -62,12 +66,18 @@ async function startServer() {
       console.log(`🚀 RAMS API running on http://0.0.0.0:${PORT}`);
     });
 
+    if (process.env.NODE_ENV !== "test") {
+      startMeetingReminderScheduler();
+    }
+
     let shuttingDown = false;
 
     const shutdown = async (signal: NodeJS.Signals) => {
       if (shuttingDown) return;
       shuttingDown = true;
       console.log(`Received ${signal}. Shutting down.`);
+
+      await stopMeetingReminderScheduler();
 
       httpServer.close((error) => {
         if (error) {
