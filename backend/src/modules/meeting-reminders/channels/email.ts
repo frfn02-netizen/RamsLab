@@ -22,6 +22,7 @@ export class EmailMeetingReminderChannel implements MeetingReminderChannelAdapte
       recipient: message.recipient,
       organizerName: message.organizerName,
       timezone: message.timezone,
+      intervalMinutes: message.intervalMinutes,
     });
 
     const result = await sendEmail({

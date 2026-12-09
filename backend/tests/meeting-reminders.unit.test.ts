@@ -19,6 +19,7 @@ import {
 import {
   escapeHtml,
   formatReminderDateTime,
+  formatReminderLeadTime,
   renderMeetingReminderEmail,
 } from "../src/modules/meeting-reminders/meeting-reminder.template.js";
 import type { Meeting } from "../src/modules/meetings/meeting.types.js";
@@ -116,20 +117,23 @@ describe("meeting reminder configuration", () => {
 describe("reminder interval and grace calculations", () => {
   const startAt = new Date("2030-06-01T12:00:00.000Z");
 
-  it("computes the two approved intervals", () => {
-    expect(MEETING_REMINDER_INTERVALS_MINUTES).toEqual([1440, 60]);
+  it("computes the three approved intervals", () => {
+    expect(MEETING_REMINDER_INTERVALS_MINUTES).toEqual([1440, 60, 15]);
     expect(computeScheduledFor(startAt, 1440).toISOString()).toBe(
       "2030-05-31T12:00:00.000Z",
     );
     expect(computeScheduledFor(startAt, 60).toISOString()).toBe(
       "2030-06-01T11:00:00.000Z",
     );
+    expect(computeScheduledFor(startAt, 15).toISOString()).toBe(
+      "2030-06-01T11:45:00.000Z",
+    );
   });
 
   it("uses the approved grace windows", () => {
     expect(getReminderGraceMinutes(1440)).toBe(60);
     expect(getReminderGraceMinutes(60)).toBe(10);
-    expect(getReminderGraceMinutes(15)).toBe(0);
+    expect(getReminderGraceMinutes(15)).toBe(5);
   });
 
   it("closes the grace window exactly at its boundary and at startAt", () => {
@@ -159,6 +163,46 @@ describe("reminder interval and grace calculations", () => {
         startAt,
         scheduledFor,
         intervalMinutes: 60,
+      }),
+    ).toBe(false);
+  });
+
+  it("keeps the 15-minute reminder valid until T-10m", () => {
+    const scheduledFor = computeScheduledFor(startAt, 15);
+
+    expect(
+      isInitialReminderWindowOpen({
+        now: new Date(scheduledFor.getTime() + 5 * 60_000),
+        startAt,
+        scheduledFor,
+        intervalMinutes: 15,
+      }),
+    ).toBe(true);
+
+    expect(
+      isInitialReminderWindowOpen({
+        now: new Date(scheduledFor.getTime() + 5 * 60_000 + 1),
+        startAt,
+        scheduledFor,
+        intervalMinutes: 15,
+      }),
+    ).toBe(false);
+
+    expect(
+      isInitialReminderWindowOpen({
+        now: new Date(startAt.getTime() - 10 * 60_000),
+        startAt,
+        scheduledFor,
+        intervalMinutes: 15,
+      }),
+    ).toBe(true);
+
+    expect(
+      isInitialReminderWindowOpen({
+        now: new Date(startAt.getTime() - 10 * 60_000 + 1),
+        startAt,
+        scheduledFor,
+        intervalMinutes: 15,
       }),
     ).toBe(false);
   });
@@ -294,19 +338,29 @@ describe("email template", () => {
       recipient,
       organizerName: "Organizer <Name>",
       timezone: "Asia/Jakarta",
+      intervalMinutes: 15,
     });
 
     expect(rendered.subject).not.toContain("\n");
+    expect(rendered.subject).toContain("in 15 minutes");
     expect(rendered.text).toContain("Research sync");
+    expect(rendered.text).toContain("It starts in 15 minutes.");
     expect(rendered.text).toContain("00:30");
     expect(rendered.text).toContain("Asia/Jakarta");
     expect(rendered.text).toContain("1 hour");
     expect(rendered.text).toContain("Organizer <Name>");
     expect(rendered.text).toContain("https://meet.example.com/abc");
     expect(rendered.text).toContain("/meetings/000000000000000000000010");
+    expect(rendered.html).toContain("It starts in 15 minutes.");
     expect(rendered.html).toContain("&lt;script&gt;");
     expect(rendered.html).toContain("&lt;b&gt;progress&lt;/b&gt; &amp;");
     expect(rendered.html).not.toContain("<script>");
+  });
+
+  it("labels each configured lead time clearly", () => {
+    expect(formatReminderLeadTime(1440)).toBe("in 24 hours");
+    expect(formatReminderLeadTime(60)).toBe("in 1 hour");
+    expect(formatReminderLeadTime(15)).toBe("in 15 minutes");
   });
 
   it("omits unsafe meeting links", () => {
@@ -315,6 +369,7 @@ describe("email template", () => {
       recipient,
       organizerName: "Organizer",
       timezone: "Asia/Jakarta",
+      intervalMinutes: 1440,
     });
 
     expect(rendered.text).not.toContain("javascript:");

@@ -16,6 +16,7 @@ export interface MeetingReminderEmailInput {
   recipient: MeetingReminderRecipient;
   organizerName: string;
   timezone: string;
+  intervalMinutes: number;
 }
 
 export interface MeetingReminderEmail {
@@ -46,6 +47,24 @@ export function formatReminderDateTime(value: Date, timezone: string): string {
   }).format(value);
 
   return `${formatted} (${timezone})`;
+}
+
+export function formatReminderLeadTime(intervalMinutes: number): string {
+  if (intervalMinutes >= 1440 && intervalMinutes % 1440 === 0) {
+    const days = intervalMinutes / 1440;
+    return days === 1 ? "in 24 hours" : `in ${days} days`;
+  }
+
+  if (intervalMinutes >= 60 && intervalMinutes % 60 === 0) {
+    const hours = intervalMinutes / 60;
+    return hours === 1 ? "in 1 hour" : `in ${hours} hours`;
+  }
+
+  if (intervalMinutes > 0) {
+    return `in ${intervalMinutes} minute${intervalMinutes === 1 ? "" : "s"}`;
+  }
+
+  return "soon";
 }
 
 function formatDuration(startAt: Date, endAt: Date): string {
@@ -79,9 +98,11 @@ function safeMeetingLink(value: string | null): string | null {
 export function renderMeetingReminderEmail(
   input: MeetingReminderEmailInput,
 ): MeetingReminderEmail {
-  const { meeting, recipient, organizerName, timezone } = input;
+  const { meeting, recipient, organizerName, timezone, intervalMinutes } =
+    input;
   const dateTime = formatReminderDateTime(meeting.startAt, timezone);
   const duration = formatDuration(meeting.startAt, meeting.endAt);
+  const leadTime = formatReminderLeadTime(intervalMinutes);
   const meetingLink = safeMeetingLink(meeting.meetingLink);
   const detailUrl = meeting._id
     ? buildMeetingReminderDetailUrl(meeting._id.toString())
@@ -90,12 +111,12 @@ export function renderMeetingReminderEmail(
   const title = meeting.title.trim();
   const safeTitle = title.replace(/\s+/g, " ");
 
-  const subject = `Reminder: ${safeTitle} — ${dateTime}`;
+  const subject = `Reminder: ${safeTitle} ${leadTime} - ${dateTime}`;
 
   const textLines = [
     `Hi ${recipient.displayName},`,
     "",
-    `This is a reminder for the RAMS meeting "${title}".`,
+    `This is a reminder for the RAMS meeting "${title}". It starts ${leadTime}.`,
     "",
     `When: ${dateTime}`,
     `Duration: ${duration}`,
@@ -111,7 +132,7 @@ export function renderMeetingReminderEmail(
     `<p>Hi ${escapeHtml(recipient.displayName)},</p>`,
     `<p>This is a reminder for the RAMS meeting <strong>${escapeHtml(
       title,
-    )}</strong>.</p>`,
+    )}</strong>. It starts ${escapeHtml(leadTime)}.</p>`,
     "<ul>",
     `<li><strong>When:</strong> ${escapeHtml(dateTime)}</li>`,
     `<li><strong>Duration:</strong> ${escapeHtml(duration)}</li>`,

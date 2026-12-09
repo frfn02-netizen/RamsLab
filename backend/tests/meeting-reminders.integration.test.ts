@@ -267,13 +267,13 @@ describe("meeting reminder delivery", () => {
     ).toBe(false);
 
     const deliveries = await deliveriesFor(meeting._id!);
-    expect(deliveries).toHaveLength(4);
+    expect(deliveries).toHaveLength(6);
     expect(
       deliveries.filter((delivery) => delivery.status === "sent"),
     ).toHaveLength(2);
     expect(
       deliveries.filter((delivery) => delivery.status === "pending"),
-    ).toHaveLength(2);
+    ).toHaveLength(4);
   });
 
   it("deduplicates an organizer who is also a participant", async () => {
@@ -286,7 +286,7 @@ describe("meeting reminder delivery", () => {
 
     expect(messages).toHaveLength(2);
     const deliveries = await deliveriesFor(meeting._id!);
-    expect(deliveries).toHaveLength(4);
+    expect(deliveries).toHaveLength(6);
   });
 
   it("excludes inactive participants", async () => {
@@ -302,7 +302,7 @@ describe("meeting reminder delivery", () => {
       `${ORGANIZER_ID.toString()}@test.local`,
     );
     const deliveries = await deliveriesFor(meeting._id!);
-    expect(deliveries).toHaveLength(2);
+    expect(deliveries).toHaveLength(3);
   });
 
   it("cancels obsolete pending reminders and creates a new schedule after reschedule", async () => {
@@ -332,7 +332,7 @@ describe("meeting reminder delivery", () => {
     ).toHaveLength(2);
     expect(
       afterReschedule.filter((delivery) => delivery.status === "cancelled"),
-    ).toHaveLength(2);
+    ).toHaveLength(4);
 
     const nextNow = new Date(NOW.getTime() + 24 * 60 * 60_000);
     await run({ adapter, now: nextNow });
@@ -364,7 +364,7 @@ describe("meeting reminder delivery", () => {
     ).toHaveLength(0);
     expect(
       deliveries.filter((delivery) => delivery.status === "cancelled"),
-    ).toHaveLength(2);
+    ).toHaveLength(4);
   });
 
   it("cancels orphaned pending reminders after a hard delete", async () => {
@@ -381,7 +381,7 @@ describe("meeting reminder delivery", () => {
     const deliveries = await deliveriesFor(meeting._id!);
     expect(
       deliveries.filter((delivery) => delivery.status === "cancelled"),
-    ).toHaveLength(2);
+    ).toHaveLength(4);
   });
 
   it("retries an explicit 429 rejection with backoff", async () => {
@@ -568,7 +568,7 @@ describe("historical deliveries", () => {
     );
     expect(day).toHaveLength(1);
     expect(day[0]?.status).toBe("sent");
-    expect(deliveries).toHaveLength(2);
+    expect(deliveries).toHaveLength(3);
   });
 });
 
