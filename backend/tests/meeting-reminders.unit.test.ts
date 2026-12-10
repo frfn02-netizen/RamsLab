@@ -347,6 +347,7 @@ describe("email template", () => {
     description: "Discuss <b>progress</b> & next steps",
     startAt: new Date("2026-01-01T17:30:00.000Z"),
     endAt: new Date("2026-01-01T18:30:00.000Z"),
+    location: "Meeting Room 1",
     meetingLink: "https://meet.example.com/abc",
   } as Meeting;
 
@@ -384,16 +385,92 @@ describe("email template", () => {
     expect(rendered.subject).toContain("in 15 minutes");
     expect(rendered.text).toContain("Research sync");
     expect(rendered.text).toContain("It starts in 15 minutes.");
+    expect(rendered.text).toContain("Meeting details");
+    expect(rendered.text).toContain("When:");
+    expect(rendered.text).toContain("02 January 2026");
     expect(rendered.text).toContain("00:30");
+    expect(rendered.text).toContain("01:30");
     expect(rendered.text).toContain("Asia/Jakarta");
-    expect(rendered.text).toContain("1 hour");
+    expect(rendered.text).toContain("Duration: 1 hour");
+    expect(rendered.text).toContain("Format / Location: Meeting Room 1");
     expect(rendered.text).toContain("Organizer <Name>");
     expect(rendered.text).toContain("https://meet.example.com/abc");
     expect(rendered.text).toContain("/meetings/000000000000000000000010");
+    expect(rendered.html).toContain("<!DOCTYPE html>");
+    expect(rendered.html).toContain("bgcolor=\"#F6F5F2\"");
+    expect(rendered.html).toContain("#8B1E24");
+    expect(rendered.html).toContain("Starts in 15 minutes");
+    expect(rendered.html).toContain("View Meeting in RAMS");
+    expect(rendered.html).toContain("Meeting Room 1");
     expect(rendered.html).toContain("It starts in 15 minutes.");
     expect(rendered.html).toContain("&lt;script&gt;");
     expect(rendered.html).toContain("&lt;b&gt;progress&lt;/b&gt; &amp;");
     expect(rendered.html).not.toContain("<script>");
+    expect(rendered.html).not.toContain("<b>progress</b>");
+  });
+
+  it("keeps plain text and HTML detail labels in parity", () => {
+    const rendered = renderMeetingReminderEmail({
+      meeting,
+      recipient,
+      organizerName: "Organizer",
+      primaryPicNames: ["Dr. Other", "Dr. Third"],
+      timezone: "Asia/Jakarta",
+      intervalMinutes: 1440,
+    });
+
+    for (const label of [
+      "When",
+      "Duration",
+      "Format / Location",
+      "Primary PIC",
+      "Organizer",
+    ]) {
+      expect(rendered.text).toContain(`${label}:`);
+      expect(rendered.html).toContain(label);
+    }
+    expect(rendered.text).toContain("It starts in 24 hours.");
+    expect(rendered.html).toContain("Starts in 24 hours");
+    expect(rendered.text).toContain("View the meeting in RAMS:");
+    expect(rendered.html).toContain("View Meeting in RAMS");
+  });
+
+  it("escapes dynamic names and locations in the HTML body", () => {
+    const rendered = renderMeetingReminderEmail({
+      meeting: {
+        ...meeting,
+        location: "Room <b>1</b>",
+      } as Meeting,
+      recipient,
+      organizerName: "Organizer <Name>",
+      primaryPicNames: ["Dr. Other & <Co>"],
+      timezone: "Asia/Jakarta",
+      intervalMinutes: 15,
+    });
+
+    expect(rendered.html).not.toContain("<b>1</b>");
+    expect(rendered.html).toContain("Room &lt;b&gt;1&lt;/b&gt;");
+    expect(rendered.html).toContain("Organizer &lt;Name&gt;");
+    expect(rendered.html).toContain("Dr. Other &amp; &lt;Co&gt;");
+    expect(rendered.html).not.toContain("<Name>");
+    expect(rendered.html).not.toContain("<Co>");
+  });
+
+  it("omits the format row when there is no location or link", () => {
+    const rendered = renderMeetingReminderEmail({
+      meeting: {
+        ...meeting,
+        location: null,
+        meetingLink: null,
+      } as Meeting,
+      recipient,
+      organizerName: "Organizer",
+      timezone: "Asia/Jakarta",
+      intervalMinutes: 15,
+    });
+
+    expect(rendered.text).not.toContain("Format / Location:");
+    expect(rendered.html).not.toContain("Format / Location");
   });
 
   it("renders every primary PIC name in text and HTML", () => {
@@ -407,7 +484,7 @@ describe("email template", () => {
     });
 
     expect(rendered.text).toContain("Primary PIC: Dr. Other, Dr. Third");
-    expect(rendered.html).toContain("Primary PIC:");
+    expect(rendered.html).toContain("Primary PIC");
     expect(rendered.html).toContain("Dr. Other, Dr. Third");
   });
 

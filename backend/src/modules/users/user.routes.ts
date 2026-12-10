@@ -12,6 +12,7 @@ import {
   getUserDirectoryController,
   renameInternalAccountController,
   resetUserPasswordController,
+  syncInternalParticipantsController,
 } from "./user.controller.js";
 
 const router = Router();
@@ -28,6 +29,13 @@ router.get(
   authenticate,
   requirePermission(PERMISSIONS.MEETINGS_DIRECTORY_READ),
   getUserDirectoryController,
+);
+
+router.post(
+  "/sync-internal-participants",
+  authenticate,
+  requireRole("ADMIN"),
+  syncInternalParticipantsController,
 );
 
 router.patch(

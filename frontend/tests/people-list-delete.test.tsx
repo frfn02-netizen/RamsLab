@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   deleteStudent: vi.fn(),
   getUserDirectory: vi.fn(),
   renameInternalAccount: vi.fn(),
+  syncInternalParticipants: vi.fn(),
   auth: { role: "ADMIN" as string },
 }));
 vi.mock("@/lib/api/modules", () => mocks);
@@ -50,6 +51,7 @@ afterEach(() => {
   mocks.deleteStudent.mockReset();
   mocks.getUserDirectory.mockReset();
   mocks.renameInternalAccount.mockReset();
+  mocks.syncInternalParticipants.mockReset();
   vi.restoreAllMocks();
 });
 
@@ -113,6 +115,50 @@ describe("Admin People list deletion", () => {
     expect(
       screen.getByText("Dr. Eng. Dhimas Widhi Handani"),
     ).toBeInTheDocument();
+  });
+
+  it("syncs participant names after admin confirmation", async () => {
+    mocks.getDosenList.mockResolvedValue([dosen]);
+    mocks.getUserDirectory.mockResolvedValue([
+      { id: "user-9", email: "rahwidhi@gmail.com", role: "DOSEN" },
+    ]);
+    mocks.syncInternalParticipants.mockResolvedValue({
+      updated: 1,
+      created: 0,
+      unchanged: 11,
+      total: 12,
+      rows: [
+        {
+          fullName: "Putu Widhi, ST.",
+          email: "rahwidhi@gmail.com",
+          action: "updated",
+          profileUpdated: false,
+          changes: ["displayName: Putu -> Putu Widhi, ST."],
+        },
+      ],
+    });
+
+    renderWithToast(<DosenPage />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Sync participant names" }),
+    );
+
+    expect(
+      screen.getByRole("alertdialog", {
+        name: "Confirm participant name sync",
+      }),
+    ).toHaveTextContent("12 official participant names");
+    fireEvent.click(screen.getByRole("button", { name: "Confirm sync" }));
+
+    await waitFor(() =>
+      expect(mocks.syncInternalParticipants).toHaveBeenCalledTimes(1),
+    );
+    expect(
+      await screen.findByText(/Synced 12 participants: 1 updated/),
+    ).toHaveTextContent("1 updated, 0 created, 11 unchanged");
+    await waitFor(() =>
+      expect(mocks.getUserDirectory).toHaveBeenCalledTimes(2),
+    );
   });
 
   it("does not delete a Student when confirmation is cancelled", async () => {

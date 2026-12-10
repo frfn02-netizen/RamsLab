@@ -12,6 +12,7 @@ import {
   findActiveUsersDirectory,
   renameInternalAccount,
 } from "./user.repository.js";
+import { runInternalParticipantSync } from "../../scripts/internal-participant-sync.js";
 
 export async function createInternalAccountController(
   req: Request,
@@ -66,6 +67,36 @@ export async function getUserDirectoryController(_req: Request, res: Response) {
     return res
       .status(500)
       .json({ success: false, message: "Failed to fetch user directory" });
+  }
+}
+
+export async function syncInternalParticipantsController(
+  _req: Request,
+  res: Response,
+) {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const result = await runInternalParticipantSync();
+    return res.json({
+      success: true,
+      data: {
+        updated: result.updated,
+        created: result.created,
+        unchanged: result.unchanged,
+        total: result.rows.length,
+        rows: result.rows.map((row) => ({
+          fullName: row.fullName,
+          email: row.email,
+          action: row.action,
+          profileUpdated: row.profileUpdated,
+          changes: row.changes,
+        })),
+      },
+    });
+  } catch {
+    return res
+      .status(500)
+      .json({ success: false, message: "Failed to sync internal participants" });
   }
 }
 
