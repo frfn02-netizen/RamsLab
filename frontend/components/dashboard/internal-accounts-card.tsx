@@ -5,10 +5,7 @@ import { Badge, Button, Card } from "@/components/ui";
 import { useToast } from "@/components/providers/toast-providers";
 import { getUserFacingError } from "@/lib/api/errors";
 import { getUserDirectory } from "@/lib/api/meetings";
-import {
-  renameInternalAccount,
-  syncInternalParticipants,
-} from "@/lib/api/modules";
+import { renameInternalAccount } from "@/lib/api/modules";
 import type { UserDirectoryEntry } from "@/types/meetings";
 
 function accountName(entry: UserDirectoryEntry) {
@@ -32,9 +29,6 @@ export default function InternalAccountsCard({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [savingId, setSavingId] = useState<string | null>(null);
-  const [confirmingSync, setConfirmingSync] = useState(false);
-  const [syncing, setSyncing] = useState(false);
-  const [syncMessage, setSyncMessage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -90,26 +84,6 @@ export default function InternalAccountsCard({
     }
   }
 
-  async function runSync() {
-    setSyncing(true);
-    try {
-      const result = await syncInternalParticipants();
-      for (const row of result.rows) {
-        onRenamed?.(row.email, row.fullName);
-      }
-      setSyncMessage(
-        `Synced ${result.total} participants: ${result.updated} updated, ${result.created} created, ${result.unchanged} unchanged.`,
-      );
-      success("Participant names synced successfully.");
-      setConfirmingSync(false);
-      await load();
-    } catch (reason) {
-      notifyError(getUserFacingError(reason));
-    } finally {
-      setSyncing(false);
-    }
-  }
-
   return (
     <Card className="p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -122,63 +96,8 @@ export default function InternalAccountsCard({
             profile. Renaming here updates meeting and reminder displays.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone="neutral">{entries.length} accounts</Badge>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={syncing}
-            onClick={() => {
-              setConfirmingSync(true);
-              setSyncMessage(null);
-            }}
-            className="min-h-9 px-3 py-1.5 text-xs"
-          >
-            Sync participant names
-          </Button>
-        </div>
+        <Badge tone="neutral">{entries.length} accounts</Badge>
       </div>
-
-      {confirmingSync && (
-        <div
-          role="alertdialog"
-          aria-label="Confirm participant name sync"
-          className="mt-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3"
-        >
-          <p className="text-sm leading-6 text-amber-900">
-            This renames matched staff accounts to the 12 official participant
-            names and activates Putu Widhi. It is safe to run more than once.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button
-              type="button"
-              disabled={syncing}
-              onClick={() => void runSync()}
-              className="min-h-9 px-3 py-1.5 text-xs"
-            >
-              {syncing ? "Syncing…" : "Confirm sync"}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={syncing}
-              onClick={() => setConfirmingSync(false)}
-              className="min-h-9 px-3 py-1.5 text-xs"
-            >
-              Cancel
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {syncMessage && (
-        <p
-          role="status"
-          className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
-        >
-          {syncMessage}
-        </p>
-      )}
 
       {error && (
         <div className="mt-4 flex flex-wrap items-center gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">

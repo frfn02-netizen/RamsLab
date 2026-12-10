@@ -105,22 +105,6 @@ export interface RenamedInternalAccount {
   profileUpdated: boolean;
 }
 
-export interface InternalParticipantSyncRow {
-  fullName: string;
-  email: string;
-  action: "updated" | "created" | "unchanged";
-  profileUpdated: boolean;
-  changes: string[];
-}
-
-export interface InternalParticipantSyncResult {
-  updated: number;
-  created: number;
-  unchanged: number;
-  total: number;
-  rows: InternalParticipantSyncRow[];
-}
-
 /** Admin-only rename for internal accounts, including account-only staff. */
 export const renameInternalAccount = (id: string, fullName: string) =>
   apiRequest<RenamedInternalAccount>(
@@ -130,12 +114,6 @@ export const renameInternalAccount = (id: string, fullName: string) =>
       body: JSON.stringify({ fullName }),
     },
   );
-
-/** Admin-only run of the approved internal participant name sync. */
-export const syncInternalParticipants = () =>
-  apiRequest<InternalParticipantSyncResult>("/users/sync-internal-participants", {
-    method: "POST",
-  });
 
 export const setDosenAccountActive = (id: string, isActive: boolean) =>
   apiRequest<{ isActive: boolean }>(`/dosen/${encodeURIComponent(id)}/access`, {
