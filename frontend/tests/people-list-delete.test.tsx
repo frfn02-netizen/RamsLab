@@ -91,6 +91,10 @@ describe("Admin People list deletion", () => {
     });
 
     renderWithToast(<DosenPage />);
+    await screen.findByText("1 accounts");
+    fireEvent.click(
+      screen.getByRole("button", { name: /internal accounts/i }),
+    );
     await screen.findByRole("button", {
       name: "Rename dhimas@example.com",
     });
