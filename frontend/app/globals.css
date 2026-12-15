@@ -69,6 +69,8 @@ body {
   background-color: var(--background);
   color: var(--charcoal);
   font-family: var(--font-sans);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .hide-scrollbar {
@@ -366,6 +368,10 @@ html:has(.dashboard-shell),
 body:has(.dashboard-shell) {
   height: 100dvh;
   overflow: hidden;
+}
+
+.dashboard-shell main {
+  scrollbar-gutter: stable;
 }
 
 .dashboard-shell {
