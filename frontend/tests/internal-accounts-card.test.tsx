@@ -60,13 +60,18 @@ describe("internal accounts panel", () => {
         "Every staff login, including accounts without a public lecturer profile.",
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByLabelText("Search accounts")).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Search internal accounts"),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText("Ayu Lestari")).not.toBeInTheDocument();
 
     fireEvent.click(toggle);
 
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByLabelText("Search accounts")).toBeInTheDocument();
+    expect(screen.getByLabelText("Search internal accounts")).toHaveAttribute(
+      "placeholder",
+      "Filter by name or email...",
+    );
     expect(screen.getByText("Ayu Lestari")).toBeInTheDocument();
     expect(screen.getByText("Budi Santoso")).toBeInTheDocument();
   });
@@ -78,13 +83,13 @@ describe("internal accounts panel", () => {
     await waitFor(() => expect(screen.getByText("2 accounts")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /internal accounts/i }));
 
-    fireEvent.change(screen.getByLabelText("Search accounts"), {
+    fireEvent.change(screen.getByLabelText("Search internal accounts"), {
       target: { value: "budi" },
     });
     expect(screen.getByText("Budi Santoso")).toBeInTheDocument();
     expect(screen.queryByText("Ayu Lestari")).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Search accounts"), {
+    fireEvent.change(screen.getByLabelText("Search internal accounts"), {
       target: { value: "" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Rename Ayu Lestari" }));

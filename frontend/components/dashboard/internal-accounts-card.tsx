@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
-import { Badge, Button, Card, inputClass } from "@/components/ui";
+import { Badge, Button, Card } from "@/components/ui";
 import { useToast } from "@/components/providers/toast-providers";
 import { getUserFacingError } from "@/lib/api/errors";
 import { getUserDirectory } from "@/lib/api/meetings";
@@ -105,7 +105,7 @@ export default function InternalAccountsCard({
           onClick={() => setExpanded((current) => !current)}
           aria-expanded={expanded}
           aria-controls={panelId}
-          className="flex min-h-11 w-full cursor-pointer items-start justify-between gap-3 p-5 text-left transition hover:bg-[var(--rams-gray-light)]/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--rams-red)]"
+          className="flex min-h-11 w-full cursor-pointer items-start justify-between gap-3 p-5 text-left transition-colors hover:bg-slate-50/80 focus:outline-none focus-visible:ring-1 focus-visible:ring-slate-300"
         >
           <span className="min-w-0">
             <span className="block font-display text-lg font-semibold text-[var(--rams-charcoal)]">
@@ -138,24 +138,21 @@ export default function InternalAccountsCard({
 
       <div id={panelId} hidden={!expanded}>
         {expanded && (
-          <div className="border-t border-black/8 px-5 pb-5 pt-4">
-            <label
-              htmlFor={searchId}
-              className="mb-1.5 block text-sm font-semibold text-[var(--rams-charcoal)]"
-            >
-              Search accounts
-            </label>
-            <input
-              id={searchId}
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Filter by name or email"
-              className={`${inputClass} max-w-md`}
-            />
+          <>
+            <div className="border-y border-slate-100 bg-slate-50/50 px-5 py-3">
+              <input
+                id={searchId}
+                type="search"
+                aria-label="Search internal accounts"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Filter by name or email..."
+                className="h-9 w-full max-w-md rounded-md border border-slate-200 bg-white px-3 text-sm text-[var(--rams-charcoal)] outline-none transition placeholder:text-slate-400 focus:border-slate-300 focus:ring-1 focus:ring-slate-200"
+              />
+            </div>
 
             {error && (
-              <div className="mt-4 flex flex-wrap items-center gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+              <div className="mx-5 my-3 flex flex-wrap items-center gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
                 <span className="min-w-0 flex-1">{error}</span>
                 <button
                   type="button"
@@ -168,19 +165,19 @@ export default function InternalAccountsCard({
             )}
 
             {loading ? (
-              <p className="mt-4 text-sm text-[var(--rams-gray)]">
+              <p className="px-5 py-4 text-sm text-[var(--rams-gray)]">
                 Loading internal accounts…
               </p>
             ) : entries.length === 0 ? (
-              <p className="mt-4 text-sm text-[var(--rams-gray)]">
+              <p className="px-5 py-4 text-sm text-[var(--rams-gray)]">
                 No internal accounts are available yet.
               </p>
             ) : filteredEntries.length === 0 ? (
-              <p className="mt-4 text-sm text-[var(--rams-gray)]">
+              <p className="px-5 py-4 text-sm text-[var(--rams-gray)]">
                 No accounts match your search.
               </p>
             ) : (
-              <ul className="mt-2 divide-y divide-black/8">
+              <ul className="max-h-96 divide-y divide-slate-100 overflow-y-auto">
                 {filteredEntries.map((entry) => {
                   const name = accountName(entry);
                   const editing = editingId === entry.id;
@@ -189,7 +186,7 @@ export default function InternalAccountsCard({
                   return (
                     <li
                       key={entry.id}
-                      className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center"
+                      className="flex flex-col gap-2 px-5 py-2.5 sm:flex-row sm:items-center"
                     >
                       {editing ? (
                         <form
@@ -230,10 +227,10 @@ export default function InternalAccountsCard({
                       ) : (
                         <>
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-[var(--rams-charcoal)]">
+                            <p className="truncate text-sm font-medium text-[var(--rams-charcoal)]">
                               {name}
                             </p>
-                            <p className="truncate text-xs text-[var(--rams-gray)]">
+                            <p className="truncate text-xs text-slate-500">
                               {entry.email}
                             </p>
                           </div>
@@ -260,7 +257,7 @@ export default function InternalAccountsCard({
                 })}
               </ul>
             )}
-          </div>
+          </>
         )}
       </div>
     </Card>
