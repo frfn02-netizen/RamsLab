@@ -77,6 +77,7 @@ vi.mock("@/lib/api/meetings", () => ({
   getMeetingAgenda: state.getMeetingAgenda,
   getMeetingCalendar: state.getMeetingCalendar,
   getMeeting: state.getMeeting,
+  getMeetingCalendarIcs: vi.fn(),
   createMeeting: vi.fn(),
   updateMeeting: vi.fn(),
   deleteMeeting: state.deleteMeeting,

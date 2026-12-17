@@ -9,6 +9,7 @@ import {
   getMeetingController,
   getMeetingAgendaController,
   getMeetingCalendarController,
+  getMeetingCalendarIcsController,
   getMeetingListController,
   updateMeetingController,
 } from "./meeting.controller.js";
@@ -28,6 +29,11 @@ router.get("/agenda", internalOnly, getMeetingAgendaController);
 router.get("/calendar", internalOnly, getMeetingCalendarController);
 router.get("/", internalOnly, getMeetingListController);
 router.post("/conflicts/check", internalOnly, checkConflictsController);
+router.get(
+  "/:id/calendar.ics",
+  internalOnly,
+  getMeetingCalendarIcsController,
+);
 router.get("/:id", internalOnly, getMeetingController);
 router.post("/", meetingMutator, createMeetingController);
 router.patch("/:id", meetingMutator, updateMeetingController);

@@ -1,4 +1,4 @@
-import { apiRequest, apiRequestWithMeta } from "./client";
+import { apiRequest, apiRequestBlob, apiRequestWithMeta } from "./client";
 import type {
   Meeting,
   MeetingAgendaPage,
@@ -45,6 +45,13 @@ export const getMeetingAgenda = (
 
 export const getMeeting = (id: string) =>
   apiRequest<Meeting>(`/meetings/${encodeURIComponent(id)}`);
+
+export const getMeetingCalendarIcs = (id: string) =>
+  apiRequestBlob(`/meetings/${encodeURIComponent(id)}/calendar.ics`, {
+    headers: { Accept: "text/calendar" },
+  });
+
+export const downloadMeetingCalendarIcs = getMeetingCalendarIcs;
 
 export const createMeeting = (input: MeetingInput) =>
   apiRequest<MeetingSaveResult>("/meetings", {

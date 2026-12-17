@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
   getMeeting: vi.fn(),
+  getMeetingCalendarIcs: vi.fn(),
   getUserDirectory: vi.fn(),
   createMeeting: vi.fn(),
   updateMeeting: vi.fn(),
@@ -67,6 +68,7 @@ vi.mock("@/lib/api/meetings", () => ({
   getMeetings: vi.fn().mockResolvedValue([]),
   getMeetingCalendar: vi.fn().mockResolvedValue([]),
   getMeeting: state.getMeeting,
+  getMeetingCalendarIcs: state.getMeetingCalendarIcs,
   getUserDirectory: state.getUserDirectory,
   createMeeting: state.createMeeting,
   updateMeeting: state.updateMeeting,
@@ -153,6 +155,9 @@ beforeEach(() => {
   ]);
   state.checkMeetingConflicts.mockResolvedValue([]);
   state.getMeeting.mockResolvedValue(makeMeeting());
+  state.getMeetingCalendarIcs.mockResolvedValue(
+    new Blob(["BEGIN:VCALENDAR"], { type: "text/calendar" }),
+  );
 });
 
 describe("workspace create meeting page", () => {
@@ -1330,6 +1335,59 @@ describe("workspace edit meeting page", () => {
     );
     expect(state.updateMeeting).not.toHaveBeenCalled();
   });
+
+  it("allows the assigned primary PIC to open and save the edit form", async () => {
+    state.getUserDirectory.mockResolvedValue([
+      { id: "user-1", email: "dosen@example.com", role: "DOSEN" },
+    ]);
+    state.getMeeting.mockResolvedValue(
+      makeMeeting({
+        canEdit: false,
+        createdBy: { id: "user-2", email: "other@example.com", role: "DOSEN" },
+        primaryPicId: "user-1",
+        primaryPicIds: ["user-1"],
+      }),
+    );
+    state.updateMeeting.mockResolvedValue({
+      meeting: makeMeeting(),
+      conflicts: [],
+    });
+
+    render(await MeetingsEditPage({ params: Promise.resolve({ id: "m1" }) }));
+    await screen.findByRole("heading", { name: "Edit meeting" });
+
+    fireEvent.change(screen.getByLabelText("Title Meeting"), {
+      target: { value: "PIC updated" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() =>
+      expect(state.updateMeeting).toHaveBeenCalledWith(
+        "m1",
+        expect.objectContaining({ title: "PIC updated" }),
+      ),
+    );
+    expect(state.push).toHaveBeenCalledWith("/meetings/m1");
+  });
+
+  it("returns to the meeting detail when an update is forbidden", async () => {
+    state.getMeeting.mockResolvedValue(makeMeeting());
+    state.updateMeeting.mockRejectedValue(
+      new ApiError("You cannot change this meeting", 403),
+    );
+
+    render(await MeetingsEditPage({ params: Promise.resolve({ id: "m1" }) }));
+    await screen.findByRole("heading", { name: "Edit meeting" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() =>
+      expect(state.notifyError).toHaveBeenCalledWith(
+        "You cannot change this meeting",
+      ),
+    );
+    expect(state.replace).toHaveBeenCalledWith("/meetings/m1");
+  });
 });
 
 describe("workspace meeting detail page", () => {
@@ -1365,6 +1423,113 @@ describe("workspace meeting detail page", () => {
     expect(screen.queryByText("External participants")).not.toBeInTheDocument();
     expect(screen.queryByText("Attachments")).not.toBeInTheDocument();
     expect(screen.queryByText("Additional PICs")).not.toBeInTheDocument();
+  });
+
+  it("offers compact Google, Outlook, and .ics add-to-calendar actions", async () => {
+    state.getMeeting.mockResolvedValue(
+      makeMeeting({
+        title: "Add to calendar sync",
+        description: "Discuss milestones",
+        mode: "ONLINE",
+        meetingLink: "https://meet.google.com/add-calendar",
+        location: null,
+        startAt: "2031-03-04T02:00:00.000Z",
+        endAt: "2031-03-04T03:30:00.000Z",
+      }),
+    );
+
+    render(await MeetingsDetailPage({ params: Promise.resolve({ id: "m1" }) }));
+    await screen.findByRole("heading", { name: "Add to calendar sync" });
+
+    const trigger = screen.getByRole("button", { name: "Add to calendar" });
+    expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+
+    const google = screen.getByRole("menuitem", { name: "Google Calendar" });
+    const googleUrl = new URL(google.getAttribute("href") ?? "");
+    expect(googleUrl.origin).toBe("https://calendar.google.com");
+    expect(googleUrl.searchParams.get("text")).toBe("Add to calendar sync");
+    expect(googleUrl.searchParams.get("dates")).toBe(
+      "20310304T020000Z/20310304T033000Z",
+    );
+    expect(googleUrl.searchParams.get("location")).toBe(
+      "https://meet.google.com/add-calendar",
+    );
+
+    const outlook = screen.getByRole("menuitem", { name: "Outlook Calendar" });
+    const outlookUrl = new URL(outlook.getAttribute("href") ?? "");
+    expect(outlookUrl.hostname).toBe("outlook.live.com");
+    expect(outlookUrl.searchParams.get("subject")).toBe(
+      "Add to calendar sync",
+    );
+    expect(outlookUrl.searchParams.get("startdt")).toBe(
+      "2031-03-04T02:00:00.000Z",
+    );
+    expect(
+      screen.getByRole("menuitem", { name: "Download .ics" }),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(trigger).toHaveAttribute("aria-expanded", "false"),
+    );
+    expect(
+      screen.queryByRole("menu", { name: "Add to calendar options" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("downloads the authenticated .ics file with a stable filename", async () => {
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    const createObjectURL = vi.fn(() => "blob:calendar-ics");
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      writable: true,
+      value: createObjectURL,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      writable: true,
+      value: revokeObjectURL,
+    });
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    try {
+      render(
+        await MeetingsDetailPage({ params: Promise.resolve({ id: "m1" }) }),
+      );
+      await screen.findByRole("heading", { name: "Weekly sync" });
+
+      fireEvent.click(screen.getByRole("button", { name: "Add to calendar" }));
+      fireEvent.click(
+        screen.getByRole("menuitem", { name: "Download .ics" }),
+      );
+
+      await waitFor(() =>
+        expect(state.getMeetingCalendarIcs).toHaveBeenCalledWith("m1"),
+      );
+      await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:calendar-ics");
+      const anchor = clickSpy.mock.instances[0] as unknown as HTMLAnchorElement;
+      expect(anchor.download).toBe("rams-meeting-m1.ics");
+    } finally {
+      Object.defineProperty(URL, "createObjectURL", {
+        configurable: true,
+        writable: true,
+        value: originalCreateObjectURL,
+      });
+      Object.defineProperty(URL, "revokeObjectURL", {
+        configurable: true,
+        writable: true,
+        value: originalRevokeObjectURL,
+      });
+    }
   });
 
   it("highlights the authorized detail title and shows the involvement badge", async () => {
@@ -1687,6 +1852,48 @@ describe("workspace meeting detail page", () => {
     expect(
       screen.queryByRole("button", { name: "Delete meeting" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("shows edit but not delete to the assigned primary PIC", async () => {
+    state.getMeeting.mockResolvedValue(
+      makeMeeting({
+        canEdit: false,
+        createdBy: { id: "user-2", email: "other@example.com", role: "DOSEN" },
+        primaryPicId: "user-1",
+        primaryPicIds: ["user-1"],
+      }),
+    );
+
+    render(await MeetingsDetailPage({ params: Promise.resolve({ id: "m1" }) }));
+    await screen.findByRole("heading", { name: "Weekly sync" });
+
+    expect(screen.getByRole("link", { name: "Edit meeting" })).toHaveAttribute(
+      "href",
+      "/meetings/m1/edit",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Delete meeting" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Cancel meeting" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows a permission error when an unauthorized user opens the edit form", async () => {
+    state.getMeeting.mockResolvedValue(
+      makeMeeting({
+        canEdit: false,
+        createdBy: { id: "user-2", email: "other@example.com", role: "DOSEN" },
+        primaryPicId: "user-3",
+        primaryPicIds: ["user-3"],
+      }),
+    );
+
+    render(await MeetingsEditPage({ params: Promise.resolve({ id: "m1" }) }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "You do not have permission to edit this meeting.",
+    );
   });
 
   it("surfaces read errors from the API", async () => {

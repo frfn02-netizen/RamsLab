@@ -2,23 +2,34 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import DeleteConfirmationModal from "@/components/dashboard/delete-confirmation-modal";
 import { Initials } from "@/components/meetings-workspace/day-chip";
 import MeetingHighlightBadge from "@/components/meetings-workspace/meeting-highlight-badge";
 import MeetingModeBadge from "@/components/meetings-workspace/meeting-mode-badge";
 import MeetingRecurrenceBadge from "@/components/meetings-workspace/meeting-recurrence-badge";
+import { useAuth } from "@/components/providers/auth-providers";
 import { useToast } from "@/components/providers/toast-providers";
 import { Badge, Button, ErrorState } from "@/components/ui";
 import { DetailSkeleton } from "@/components/skeletons";
 import { ApiError, getUserFacingError } from "@/lib/api/errors";
 import {
+  canCancelMeeting,
+  canDeleteMeeting,
+  canEditMeeting,
+} from "@/lib/authz";
+import {
   cancelMeeting as cancelMeetingRequest,
   deleteMeeting,
   getMeeting,
+  getMeetingCalendarIcs,
 } from "@/lib/api/meetings";
 import { formatTimeRange } from "@/lib/meetings/calendar";
+import {
+  buildGoogleCalendarUrl,
+  buildOutlookCalendarUrl,
+} from "@/lib/meetings/calendar-links";
 import {
   formatRecurrenceDate,
   recurrenceFrequencyLabel,
@@ -159,6 +170,7 @@ export default function MeetingDetail({
   calendarPath?: string | null;
 }) {
   const router = useRouter();
+  const { user } = useAuth();
   const { success, error: notifyError } = useToast();
   const [meeting, setMeeting] = useState<Meeting | null>(null);
   const [loading, setLoading] = useState(true);
@@ -169,6 +181,9 @@ export default function MeetingDetail({
   const [cancellationReason, setCancellationReason] = useState("");
   const [cancelling, setCancelling] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [calendarMenuOpen, setCalendarMenuOpen] = useState(false);
+  const [downloadingCalendar, setDownloadingCalendar] = useState(false);
+  const calendarMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -219,6 +234,26 @@ export default function MeetingDetail({
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, [confirmingDelete, deleting]);
 
+  useEffect(() => {
+    if (!calendarMenuOpen) return;
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setCalendarMenuOpen(false);
+    }
+    function closeOnPointerDown(event: MouseEvent | TouchEvent) {
+      const target = event.target as Node | null;
+      if (target && calendarMenuRef.current?.contains(target)) return;
+      setCalendarMenuOpen(false);
+    }
+    document.addEventListener("keydown", closeOnEscape);
+    document.addEventListener("mousedown", closeOnPointerDown);
+    document.addEventListener("touchstart", closeOnPointerDown);
+    return () => {
+      document.removeEventListener("keydown", closeOnEscape);
+      document.removeEventListener("mousedown", closeOnPointerDown);
+      document.removeEventListener("touchstart", closeOnPointerDown);
+    };
+  }, [calendarMenuOpen]);
+
   async function remove(scope: "single" | "series" = "single") {
     if (!meeting) return;
     setDeleting(true);
@@ -261,6 +296,31 @@ export default function MeetingDetail({
     }
   }
 
+  async function downloadCalendar() {
+    if (!meeting) return;
+    setDownloadingCalendar(true);
+    try {
+      const blob = await getMeetingCalendarIcs(meeting._id);
+      if (typeof URL.createObjectURL === "function") {
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = `rams-meeting-${meeting._id}.ics`;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        if (typeof URL.revokeObjectURL === "function") {
+          URL.revokeObjectURL(url);
+        }
+      }
+      setCalendarMenuOpen(false);
+    } catch (reason) {
+      notifyError(getUserFacingError(reason));
+    } finally {
+      setDownloadingCalendar(false);
+    }
+  }
+
   if (loading) {
     return <DetailSkeleton sections={3} />;
   }
@@ -296,13 +356,16 @@ export default function MeetingDetail({
     ? meeting.manualInternalParticipants.filter((email) => Boolean(email?.trim()))
     : [];
   const totalParticipants = participants.length + manualParticipants.length;
+  const canEdit = canEditMeeting(user, meeting);
   const canCancel =
-    (meeting.canCancel ?? meeting.canEdit) &&
+    canCancelMeeting(user, meeting) &&
     status !== "PAST" &&
     status !== "CANCELLED";
-  const canDelete = meeting.canDelete ?? meeting.canEdit;
+  const canDelete = canDeleteMeeting(user, meeting);
   const meetingUrl = safeMeetingUrl(meeting.meetingLink);
   const canJoinOnline = meeting.mode === "ONLINE" && Boolean(meetingUrl);
+  const googleCalendarUrl = buildGoogleCalendarUrl(meeting);
+  const outlookCalendarUrl = buildOutlookCalendarUrl(meeting);
   const statusClass =
     status === "CANCELLED"
       ? "bg-[#FBE4E2] text-[var(--rams-red-dark)]"
@@ -383,7 +446,7 @@ export default function MeetingDetail({
                   <Icon name="external" className="h-4 w-4" />
                 </a>
               )}
-              {meeting.canEdit && (
+              {canEdit && (
                 <Link
                   href={`${basePath}/${meeting._id}/edit`}
                   className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-[#DCD6CE] bg-white px-5 py-2.5 text-sm font-semibold text-[var(--rams-charcoal)] transition hover:border-[var(--rams-red)]/45 hover:text-[var(--rams-red)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rams-red)] focus-visible:ring-offset-2"
@@ -401,6 +464,71 @@ export default function MeetingDetail({
                   Cancel meeting
                 </button>
               )}
+              <div ref={calendarMenuRef} className="relative">
+                <button
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-expanded={calendarMenuOpen}
+                  aria-controls="add-to-calendar-menu"
+                  onClick={() => setCalendarMenuOpen((value) => !value)}
+                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-[#DCD6CE] bg-white px-5 py-2.5 text-sm font-semibold text-[var(--rams-charcoal)] transition hover:border-[var(--rams-red)]/45 hover:text-[var(--rams-red)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rams-red)] focus-visible:ring-offset-2"
+                >
+                  <Icon name="calendar" className="h-5 w-5" />
+                  Add to calendar
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className={`h-4 w-4 transition-transform ${
+                      calendarMenuOpen ? "rotate-180" : ""
+                    }`}
+                    aria-hidden="true"
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+                {calendarMenuOpen && (
+                  <div
+                    id="add-to-calendar-menu"
+                    role="menu"
+                    aria-label="Add to calendar options"
+                    className="absolute left-0 top-full z-30 mt-2 w-60 max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-xl border border-[#E3DED7] bg-white p-1.5 shadow-[0_14px_36px_rgba(31,35,40,0.14)]"
+                  >
+                    <a
+                      href={googleCalendarUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      role="menuitem"
+                      onClick={() => setCalendarMenuOpen(false)}
+                      className="flex min-h-10 w-full items-center rounded-lg px-3 py-2 text-left text-sm font-medium text-[var(--rams-charcoal)] transition hover:bg-[#F8F6F3] hover:text-[var(--rams-red)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--rams-red)]"
+                    >
+                      Google Calendar
+                    </a>
+                    <a
+                      href={outlookCalendarUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      role="menuitem"
+                      onClick={() => setCalendarMenuOpen(false)}
+                      className="flex min-h-10 w-full items-center rounded-lg px-3 py-2 text-left text-sm font-medium text-[var(--rams-charcoal)] transition hover:bg-[#F8F6F3] hover:text-[var(--rams-red)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--rams-red)]"
+                    >
+                      Outlook Calendar
+                    </a>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={downloadingCalendar}
+                      onClick={() => void downloadCalendar()}
+                      className="flex min-h-10 w-full items-center rounded-lg px-3 py-2 text-left text-sm font-medium text-[var(--rams-charcoal)] transition hover:bg-[#F8F6F3] hover:text-[var(--rams-red)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--rams-red)] disabled:cursor-wait disabled:opacity-60"
+                    >
+                      {downloadingCalendar ? "Preparing .ics..." : "Download .ics"}
+                    </button>
+                  </div>
+                )}
+              </div>
               {calendarPath && (
                 <Link
                   href={calendarPath}

@@ -1,4 +1,5 @@
 import type { AuthUser, UserRole } from "@/types/auth";
+import type { Meeting } from "@/types/meetings";
 
 /**
  * Keep authorization decisions named and centralized. Persisted grants are
@@ -60,6 +61,58 @@ export function canManageOwnMeetings(role: UserRole | undefined) {
 
 export function canCreateMeetings(role: UserRole | undefined) {
   return role === "ADMIN" || role === "DOSEN";
+}
+
+function isMeetingCreatorOrAdmin(
+  user: Pick<AuthUser, "id" | "role">,
+  meeting: Pick<Meeting, "createdBy">,
+) {
+  return user.role === "ADMIN" || meeting.createdBy?.id === user.id;
+}
+
+function isMeetingPrimaryPic(
+  user: Pick<AuthUser, "id">,
+  meeting: Pick<Meeting, "primaryPicId" | "primaryPicIds">,
+) {
+  const primaryPicIds =
+    meeting.primaryPicIds && meeting.primaryPicIds.length > 0
+      ? meeting.primaryPicIds
+      : meeting.primaryPicId
+        ? [meeting.primaryPicId]
+        : [];
+  return primaryPicIds.includes(user.id);
+}
+
+export function canEditMeeting(
+  user: Pick<AuthUser, "id" | "role"> | null | undefined,
+  meeting: Pick<
+    Meeting,
+    "canEdit" | "createdBy" | "primaryPicId" | "primaryPicIds"
+  >,
+) {
+  if (!user || user.role === "ALUMNI") return false;
+  if (meeting.canEdit) return true;
+  if (isMeetingPrimaryPic(user, meeting)) return true;
+  if (meeting.canEdit === false) return false;
+  return isMeetingCreatorOrAdmin(user, meeting);
+}
+
+export function canCancelMeeting(
+  user: Pick<AuthUser, "id" | "role"> | null | undefined,
+  meeting: Pick<Meeting, "canCancel" | "canEdit" | "createdBy">,
+) {
+  if (!user || user.role === "ALUMNI") return false;
+  if (typeof meeting.canCancel === "boolean") return meeting.canCancel;
+  return Boolean(meeting.canEdit) && isMeetingCreatorOrAdmin(user, meeting);
+}
+
+export function canDeleteMeeting(
+  user: Pick<AuthUser, "id" | "role"> | null | undefined,
+  meeting: Pick<Meeting, "canDelete" | "canEdit" | "createdBy">,
+) {
+  if (!user || user.role === "ALUMNI") return false;
+  if (typeof meeting.canDelete === "boolean") return meeting.canDelete;
+  return Boolean(meeting.canEdit) && isMeetingCreatorOrAdmin(user, meeting);
 }
 
 function normalizePath(pathname: string) {

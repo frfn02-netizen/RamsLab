@@ -15,7 +15,8 @@ import { useToast } from "@/components/providers/toast-providers";
 import { Button, ErrorState, Field, inputClass } from "@/components/ui";
 import CustomSelect from "@/components/ui/custom-select";
 import { FormSkeleton } from "@/components/skeletons";
-import { getUserFacingError } from "@/lib/api/errors";
+import { ApiError, getUserFacingError } from "@/lib/api/errors";
+import { canEditMeeting } from "@/lib/authz";
 import {
   checkMeetingConflicts,
   createMeeting,
@@ -1716,8 +1717,12 @@ export default function MeetingForm({
 
       success(id ? copy.updated : copy.created);
       router.push(`${basePath}/${savedId}`);
+      router.refresh();
     } catch (reason) {
       notifyError(getUserFacingError(reason));
+      if (reason instanceof ApiError && reason.status === 403 && id) {
+        router.replace(`${basePath}/${id}`);
+      }
     } finally {
       setSaving(false);
     }
@@ -1738,6 +1743,22 @@ export default function MeetingForm({
             ← Meetings
           </Link>
           <ErrorState message={error} />
+        </div>
+      </div>
+    );
+  }
+
+  if (id && meeting && !canEditMeeting(user, meeting)) {
+    return (
+      <div className="p-5 sm:p-7 lg:p-9">
+        <div className="mx-auto max-w-3xl space-y-5">
+          <Link
+            href={`${basePath}/${id}`}
+            className="text-sm font-bold text-[var(--rams-red)]"
+          >
+            ← Back to meeting
+          </Link>
+          <ErrorState message="You do not have permission to edit this meeting." />
         </div>
       </div>
     );

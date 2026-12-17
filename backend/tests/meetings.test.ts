@@ -17,6 +17,7 @@ import {
 } from "./auth-fixture.js";
 
 const OTHER_DOSEN_ID = "00000000000000000000b004";
+const UNRELATED_DOSEN_ID = "00000000000000000000b005";
 const TITLE_PREFIX = "Vitest Meetings API";
 const OFFLINE_MEETING = {
   clientName: "RAMS Test Client",
@@ -38,6 +39,7 @@ const PIC_FIELDS = {
 
 let creatorToken: string;
 let otherDosenToken: string;
+let unrelatedDosenToken: string;
 let adminToken: string;
 let alumniToken: string;
 let meetingId: string;
@@ -78,6 +80,39 @@ async function createCancellationMeeting(
   return response.body.data.meeting._id as string;
 }
 
+async function createPicEditMeeting(options: {
+  label: string;
+  startAt: string;
+  endAt: string;
+  primaryPicId?: string;
+  participantIds?: string[];
+}) {
+  const primaryPicId = options.primaryPicId ?? OTHER_DOSEN_ID;
+  const response = await request(app)
+    .post("/api/meetings")
+    .set("Cookie", `rams_access_token=${creatorToken}`)
+    .send({
+      title: `${TITLE_PREFIX} ${options.label}`,
+      description: "PIC edit authorization meeting",
+      clientName: "RAMS Test Client",
+      mode: "OFFLINE",
+      location: "RAMS Meeting Room",
+      primaryPicId,
+      primaryPicIds: [primaryPicId],
+      picIds: [primaryPicId],
+      startAt: options.startAt,
+      endAt: options.endAt,
+      participantIds: options.participantIds ?? [],
+    });
+
+  expect(response.status).toBe(201);
+  return response.body.data.meeting as {
+    _id: string;
+    canEdit: boolean;
+    canDelete: boolean;
+  };
+}
+
 beforeAll(async () => {
   await connectDatabase();
   databaseReady = true;
@@ -86,33 +121,40 @@ beforeAll(async () => {
     TEST_DOSEN_USER_ID,
     TEST_ALUMNI_USER_ID,
     OTHER_DOSEN_ID,
+    UNRELATED_DOSEN_ID,
   ]);
   userFixtureSnapshotReady = true;
   await ensureTestUsers();
 
   const now = new Date();
-  await getUsersCollection().updateOne(
-    { _id: new ObjectId(OTHER_DOSEN_ID) },
-    {
-      $set: {
-        email: "vitest.other.dosen@test.local",
-        role: "DOSEN",
-        isActive: true,
-        tokenVersion: 0,
-        updatedAt: now,
+  for (const [id, email] of [
+    [OTHER_DOSEN_ID, "vitest.other.dosen@test.local"],
+    [UNRELATED_DOSEN_ID, "vitest.unrelated.dosen@test.local"],
+  ] as const) {
+    await getUsersCollection().updateOne(
+      { _id: new ObjectId(id) },
+      {
+        $set: {
+          email,
+          role: "DOSEN",
+          isActive: true,
+          tokenVersion: 0,
+          updatedAt: now,
+        },
+        $setOnInsert: {
+          passwordHash: "not-used-by-tests",
+          lastLoginAt: null,
+          createdAt: now,
+        },
       },
-      $setOnInsert: {
-        passwordHash: "not-used-by-tests",
-        lastLoginAt: null,
-        createdAt: now,
-      },
-    },
-    { upsert: true },
-  );
+      { upsert: true },
+    );
+  }
 
   await cleanupMeetings();
   creatorToken = signTestToken(TEST_DOSEN_USER_ID, "DOSEN");
   otherDosenToken = signTestToken(OTHER_DOSEN_ID, "DOSEN");
+  unrelatedDosenToken = signTestToken(UNRELATED_DOSEN_ID, "DOSEN");
   adminToken = signTestToken(TEST_ADMIN_USER_ID, "ADMIN");
   alumniToken = signTestToken(TEST_ALUMNI_USER_ID, "ALUMNI");
 });
@@ -450,7 +492,7 @@ describe("Meetings API", () => {
     );
     expect(event.createdBy).toBeTruthy();
     expect(event).not.toHaveProperty("description");
-    expect(event).not.toHaveProperty("meetingLink");
+    expect(event.meetingLink).toBe("https://meet.google.com/abc-defg-hij");
     expect(event).not.toHaveProperty("attachments");
     expect(event).not.toHaveProperty("participants");
     expect(event).not.toHaveProperty("externalParticipants");
@@ -471,7 +513,7 @@ describe("Meetings API", () => {
         canViewDetails: true,
       }),
     );
-    expect(creatorEvent).not.toHaveProperty("meetingLink");
+    expect(creatorEvent.meetingLink).toBe("https://meet.google.com/abc-defg-hij");
     expect(creatorEvent).not.toHaveProperty("participants");
     expect(creatorEvent).not.toHaveProperty("participantIds");
     expect(creatorEvent).not.toHaveProperty("attachments");
@@ -509,7 +551,7 @@ describe("Meetings API", () => {
         canViewDetails: true,
       }),
     );
-    expect(event).not.toHaveProperty("meetingLink");
+    expect(event.meetingLink).toBeNull();
     expect(event).not.toHaveProperty("participants");
     expect(event).not.toHaveProperty("participantIds");
     expect(event).not.toHaveProperty("attachments");
@@ -592,6 +634,155 @@ describe("Meetings API", () => {
     expect(updated.body.data.meeting).not.toHaveProperty("organizerId");
     expect(updated.body.data.meeting).not.toHaveProperty("delegatedUserIds");
     expect(updated.body.data.meeting).not.toHaveProperty("auditHistory");
+  });
+
+  it("allows the creator to edit a meeting assigned to another primary PIC", async () => {
+    const meeting = await createPicEditMeeting({
+      label: "creator pic edit",
+      startAt: "2041-01-01T09:00:00.000Z",
+      endAt: "2041-01-01T10:00:00.000Z",
+    });
+
+    const updated = await request(app)
+      .patch(`/api/meetings/${meeting._id}`)
+      .set("Cookie", `rams_access_token=${creatorToken}`)
+      .send({ title: `${TITLE_PREFIX} creator pic edit updated` });
+
+    expect(updated.status).toBe(200);
+    expect(updated.body.data.meeting.title).toBe(
+      `${TITLE_PREFIX} creator pic edit updated`,
+    );
+    expect(updated.body.data.meeting.canEdit).toBe(true);
+    expect(updated.body.data.meeting.canDelete).toBe(true);
+  });
+
+  it("allows the assigned primary PIC to edit time and participants", async () => {
+    const meeting = await createPicEditMeeting({
+      label: "primary pic edit",
+      startAt: "2041-01-02T09:00:00.000Z",
+      endAt: "2041-01-02T10:00:00.000Z",
+    });
+
+    const updated = await request(app)
+      .patch(`/api/meetings/${meeting._id}`)
+      .set("Cookie", `rams_access_token=${otherDosenToken}`)
+      .send({
+        title: `${TITLE_PREFIX} primary pic edit updated`,
+        startAt: "2041-01-02T11:00:00.000Z",
+        endAt: "2041-01-02T12:30:00.000Z",
+        participantIds: [TEST_ADMIN_USER_ID],
+      });
+
+    expect(updated.status).toBe(200);
+    expect(updated.body.data.meeting).toEqual(
+      expect.objectContaining({
+        title: `${TITLE_PREFIX} primary pic edit updated`,
+        startAt: "2041-01-02T11:00:00.000Z",
+        endAt: "2041-01-02T12:30:00.000Z",
+        participantIds: [TEST_ADMIN_USER_ID],
+        canEdit: true,
+        canCancel: false,
+        canDelete: false,
+      }),
+    );
+  });
+
+  it("allows a legacy single primaryPicId assignee to edit", async () => {
+    const now = new Date();
+    const legacy = await getMeetingsCollection().insertOne({
+      title: `${TITLE_PREFIX} legacy primary pic edit`,
+      description: "Legacy single primary PIC",
+      startAt: new Date("2041-01-03T09:00:00.000Z"),
+      endAt: new Date("2041-01-03T10:00:00.000Z"),
+      createdBy: new ObjectId(TEST_DOSEN_USER_ID),
+      primaryPicId: new ObjectId(OTHER_DOSEN_ID),
+      picIds: [new ObjectId(OTHER_DOSEN_ID)],
+      participantIds: [],
+      meetingLink: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const updated = await request(app)
+      .patch(`/api/meetings/${legacy.insertedId.toHexString()}`)
+      .set("Cookie", `rams_access_token=${otherDosenToken}`)
+      .send({ title: `${TITLE_PREFIX} legacy primary pic edit updated` });
+
+    expect(updated.status).toBe(200);
+    expect(updated.body.data.meeting.title).toBe(
+      `${TITLE_PREFIX} legacy primary pic edit updated`,
+    );
+  });
+
+  it("rejects an unrelated DOSEN editing a meeting", async () => {
+    const meeting = await createPicEditMeeting({
+      label: "unrelated dosen edit",
+      startAt: "2041-01-04T09:00:00.000Z",
+      endAt: "2041-01-04T10:00:00.000Z",
+    });
+
+    const forbidden = await request(app)
+      .patch(`/api/meetings/${meeting._id}`)
+      .set("Cookie", `rams_access_token=${unrelatedDosenToken}`)
+      .send({ title: `${TITLE_PREFIX} unrelated dosen edit forbidden` });
+
+    expect(forbidden.status).toBe(403);
+  });
+
+  it("does not allow the assigned primary PIC to delete a meeting", async () => {
+    const meeting = await createPicEditMeeting({
+      label: "primary pic delete",
+      startAt: "2041-01-05T09:00:00.000Z",
+      endAt: "2041-01-05T10:00:00.000Z",
+    });
+
+    const forbidden = await request(app)
+      .delete(`/api/meetings/${meeting._id}`)
+      .set("Cookie", `rams_access_token=${otherDosenToken}`);
+
+    expect(forbidden.status).toBe(403);
+    const stored = await getMeetingsCollection().findOne({
+      _id: new ObjectId(meeting._id),
+    });
+    expect(stored).not.toBeNull();
+  });
+
+  it("lets the primary PIC reassign the meeting and blocks later old-PIC edits", async () => {
+    const meeting = await createPicEditMeeting({
+      label: "primary pic reassignment",
+      startAt: "2041-01-06T09:00:00.000Z",
+      endAt: "2041-01-06T10:00:00.000Z",
+    });
+
+    const reassigned = await request(app)
+      .patch(`/api/meetings/${meeting._id}`)
+      .set("Cookie", `rams_access_token=${otherDosenToken}`)
+      .send({
+        title: `${TITLE_PREFIX} primary pic reassignment updated`,
+        primaryPicId: UNRELATED_DOSEN_ID,
+        primaryPicIds: [UNRELATED_DOSEN_ID],
+        picIds: [UNRELATED_DOSEN_ID],
+      });
+
+    expect(reassigned.status).toBe(200);
+    expect(reassigned.body.data.meeting.primaryPicId).toBe(UNRELATED_DOSEN_ID);
+    expect(reassigned.body.data.meeting.primaryPicIds).toEqual([
+      UNRELATED_DOSEN_ID,
+    ]);
+    expect(reassigned.body.data.meeting.canEdit).toBe(false);
+
+    const oldPicEdit = await request(app)
+      .patch(`/api/meetings/${meeting._id}`)
+      .set("Cookie", `rams_access_token=${otherDosenToken}`)
+      .send({ title: `${TITLE_PREFIX} old pic edit forbidden` });
+    expect(oldPicEdit.status).toBe(403);
+
+    const newPicEdit = await request(app)
+      .patch(`/api/meetings/${meeting._id}`)
+      .set("Cookie", `rams_access_token=${unrelatedDosenToken}`)
+      .send({ title: `${TITLE_PREFIX} new pic edit allowed` });
+    expect(newPicEdit.status).toBe(200);
+    expect(newPicEdit.body.data.meeting.canEdit).toBe(true);
   });
 
   it("ignores and strips legacy visibility values", async () => {
@@ -1148,6 +1339,124 @@ describe("Meetings API", () => {
         meetingLink: "https://meet.google.com/legacy-no-mode",
       }),
     );
+  });
+
+  it("serves an authenticated RFC 5545 calendar file for a meeting", async () => {
+    const created = await request(app)
+      .post("/api/meetings")
+      .set("Cookie", `rams_access_token=${creatorToken}`)
+      .send({
+        ...ONLINE_MEETING,
+        title: `${TITLE_PREFIX} calendar file`,
+        description: "Calendar download test",
+        startAt: "2042-03-01T09:00:00.000Z",
+        endAt: "2042-03-01T10:00:00.000Z",
+        participantIds: [TEST_ADMIN_USER_ID],
+        meetingLink: "https://meet.google.com/calendar-file",
+      });
+    expect(created.status).toBe(201);
+    const id = created.body.data.meeting._id as string;
+    expect(created.body.data.meeting.calendarSequence).toBe(0);
+
+    const response = await request(app)
+      .get(`/api/meetings/${id}/calendar.ics`)
+      .set("Cookie", `rams_access_token=${creatorToken}`);
+
+    expect(response.status).toBe(200);
+    expect(String(response.headers["content-type"])).toContain(
+      "text/calendar; charset=utf-8",
+    );
+    expect(response.headers["content-disposition"]).toBe(
+      `attachment; filename="rams-meeting-${id}.ics"`,
+    );
+    expect(response.text).toContain("BEGIN:VCALENDAR\r\n");
+    expect(response.text).toContain("METHOD:REQUEST\r\n");
+    expect(response.text).toContain(`UID:meeting-${id}@rams.co.id\r\n`);
+    expect(response.text).toContain("SEQUENCE:0\r\n");
+    expect(response.text).toContain("DTSTART:20420301T090000Z\r\n");
+    expect(response.text).toContain("DTEND:20420301T100000Z\r\n");
+    expect(response.text).toContain("LOCATION:https://meet.google.com/calendar-file\r\n");
+    expect(response.text).toContain("ORGANIZER");
+    expect(response.text).toContain(
+      "mailto:vitest.dosen.account@test.local",
+    );
+    expect(response.text).toContain("mailto:vitest.admin@test.local");
+  });
+
+  it("increments calendarSequence only when calendar fields change", async () => {
+    const created = await request(app)
+      .post("/api/meetings")
+      .set("Cookie", `rams_access_token=${creatorToken}`)
+      .send({
+        ...ONLINE_MEETING,
+        title: `${TITLE_PREFIX} calendar sequence`,
+        description: "Initial description",
+        startAt: "2042-04-01T09:00:00.000Z",
+        endAt: "2042-04-01T10:00:00.000Z",
+        participantIds: [],
+        meetingLink: "https://meet.google.com/calendar-sequence",
+      });
+    expect(created.status).toBe(201);
+    const id = created.body.data.meeting._id as string;
+
+    const descriptionUpdate = await request(app)
+      .patch(`/api/meetings/${id}`)
+      .set("Cookie", `rams_access_token=${creatorToken}`)
+      .send({ description: "Updated description" });
+    expect(descriptionUpdate.status).toBe(200);
+    expect(descriptionUpdate.body.data.meeting.calendarSequence).toBe(1);
+
+    const sameTitle = await request(app)
+      .patch(`/api/meetings/${id}`)
+      .set("Cookie", `rams_access_token=${creatorToken}`)
+      .send({ title: `${TITLE_PREFIX} calendar sequence` });
+    expect(sameTitle.status).toBe(200);
+    expect(sameTitle.body.data.meeting.calendarSequence).toBe(1);
+
+    const participantsUpdate = await request(app)
+      .patch(`/api/meetings/${id}`)
+      .set("Cookie", `rams_access_token=${creatorToken}`)
+      .send({ participantIds: [TEST_ADMIN_USER_ID] });
+    expect(participantsUpdate.status).toBe(200);
+    expect(participantsUpdate.body.data.meeting.calendarSequence).toBe(1);
+
+    const titleUpdate = await request(app)
+      .patch(`/api/meetings/${id}`)
+      .set("Cookie", `rams_access_token=${creatorToken}`)
+      .send({ title: `${TITLE_PREFIX} calendar sequence renamed` });
+    expect(titleUpdate.status).toBe(200);
+    expect(titleUpdate.body.data.meeting.calendarSequence).toBe(2);
+
+    const cancelled = await request(app)
+      .post(`/api/meetings/${id}/cancel`)
+      .set("Cookie", `rams_access_token=${creatorToken}`)
+      .send({ reason: "No longer needed" });
+    expect(cancelled.status).toBe(200);
+    expect(cancelled.body.data.calendarSequence).toBe(3);
+
+    const response = await request(app)
+      .get(`/api/meetings/${id}/calendar.ics`)
+      .set("Cookie", `rams_access_token=${creatorToken}`);
+    expect(response.status).toBe(200);
+    expect(response.text).toContain("METHOD:CANCEL\r\n");
+    expect(response.text).toContain("SEQUENCE:3\r\n");
+  });
+
+  it("requires authentication and staff role for calendar downloads", async () => {
+    const unauthenticated = await request(app).get(
+      `/api/meetings/${meetingId}/calendar.ics`,
+    );
+    expect(unauthenticated.status).toBe(401);
+
+    const alumni = await request(app)
+      .get(`/api/meetings/${meetingId}/calendar.ics`)
+      .set("Cookie", `rams_access_token=${alumniToken}`);
+    expect(alumni.status).toBe(403);
+
+    const missing = await request(app)
+      .get("/api/meetings/not-a-valid-id/calendar.ics")
+      .set("Cookie", `rams_access_token=${creatorToken}`);
+    expect(missing.status).toBe(404);
   });
 
   it("deletes the meeting as the creator", async () => {

@@ -38,6 +38,7 @@ import {
 import {
   meetingReminderUserIds,
   resolveEligibleReminderRecipient,
+  resolveMeetingOrganizerContact,
   resolveMeetingOrganizerName,
   resolveMeetingPrimaryPicNames,
   resolveMeetingReminderRecipients,
@@ -381,11 +382,20 @@ async function dispatchDelivery(
 
   let result: MeetingReminderSendResult;
   try {
-    const primaryPicNames = await resolveMeetingPrimaryPicNames(freshMeeting);
+    const [primaryPicNames, organizer, calendarRecipients] = await Promise.all([
+      resolveMeetingPrimaryPicNames(freshMeeting),
+      resolveMeetingOrganizerContact(freshMeeting),
+      resolveMeetingReminderRecipients(freshMeeting),
+    ]);
     result = await context.adapter.send({
       meeting: freshMeeting,
       recipient: freshRecipient,
       organizerName,
+      ...(organizer.email ? { organizerEmail: organizer.email } : {}),
+      attendees: calendarRecipients.map((entry) => ({
+        email: entry.email,
+        name: entry.displayName,
+      })),
       primaryPicNames,
       timezone: config.timezone,
       intervalMinutes: claimed.intervalMinutes,

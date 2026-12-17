@@ -7,6 +7,7 @@ import {
   createMeetingSchema,
   updateMeetingSchema,
 } from "./meeting.schema.js";
+import { calendarFilename } from "./calendar-ics.js";
 import {
   cancelMeeting,
   checkConflicts,
@@ -15,6 +16,7 @@ import {
   getMeetingAgenda,
   getMeeting,
   getMeetingCalendar,
+  getMeetingCalendarIcs,
   getMeetings,
   updateMeeting,
   type MeetingDeleteScope,
@@ -105,6 +107,24 @@ export async function getMeetingController(req: Request, res: Response) {
     return res.json({ success: true, data: meeting });
   } catch (error) {
     return fail(res, error, "Failed to fetch meeting");
+  }
+}
+
+export async function getMeetingCalendarIcsController(
+  req: Request,
+  res: Response,
+) {
+  try {
+    const id = req.params.id as string;
+    const ics = await getMeetingCalendarIcs(id, req.user!);
+    res.setHeader("Content-Type", "text/calendar; charset=utf-8");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${calendarFilename(id)}"`,
+    );
+    return res.status(200).send(ics);
+  } catch (error) {
+    return fail(res, error, "Failed to generate meeting calendar file");
   }
 }
 

@@ -273,3 +273,64 @@ export function apiRequestWithMeta<T>(
 ) {
   return requestEnvelope<T>(path, options);
 }
+
+export async function apiRequestBlob(
+  path: string,
+  options: ApiRequestOptions = {},
+): Promise<Blob> {
+  const { timeoutMs = 15000, next, ...fetchOptions } = options;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const callerSignal = fetchOptions.signal;
+  const abortFromCaller = () => controller.abort();
+  callerSignal?.addEventListener("abort", abortFromCaller, { once: true });
+  const headers = new Headers(fetchOptions.headers);
+  if (!headers.has("Accept")) headers.set("Accept", "*/*");
+
+  let response: Response;
+  try {
+    response = await fetch(requestUrl(path), {
+      ...fetchOptions,
+      ...(next ? { next } : {}),
+      credentials: "include",
+      headers,
+      signal: controller.signal,
+    } as RequestInit & {
+      next?: { revalidate?: number; tags?: string[] };
+    });
+  } catch (error) {
+    const isTimeout =
+      error instanceof Error &&
+      (error.name === "AbortError" || error.name === "TimeoutError");
+    if (isTimeout) {
+      throw new ApiError("The request timed out. Please try again.", 0);
+    }
+    throw new ApiError("Unable to connect to the RAMS API.", 0);
+  } finally {
+    clearTimeout(timeout);
+    callerSignal?.removeEventListener("abort", abortFromCaller);
+  }
+
+  if (!response.ok) {
+    if (response.status === 401) unauthorizedHandler?.();
+    let message = "Request failed";
+    try {
+      const text = await response.text();
+      if (text) {
+        try {
+          const body = JSON.parse(text) as { message?: unknown };
+          if (typeof body.message === "string" && body.message) {
+            message = body.message;
+          }
+        } catch {
+          // Non-JSON error bodies keep the generic fallback message.
+        }
+      }
+    } catch {
+      // Ignore unreadable bodies and surface the status-based fallback.
+    }
+    throw new ApiError(message, response.status);
+  }
+
+  return response.blob();
+}

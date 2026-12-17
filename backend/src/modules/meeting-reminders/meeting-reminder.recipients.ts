@@ -145,14 +145,20 @@ export async function resolveEligibleReminderRecipient(
   return filterEligibleReminderRecipients([entry])[0] ?? null;
 }
 
+export async function resolveMeetingOrganizerContact(
+  meeting: ReminderMeeting,
+): Promise<{ name: string; email?: string }> {
+  if (!meeting.createdBy) return { name: "RAMS" };
+
+  const [entry] = await findUsersByIds([meeting.createdBy]);
+  if (!entry) return { name: "RAMS" };
+  return { name: displayNameFor(entry), email: entry.email };
+}
+
 export async function resolveMeetingOrganizerName(
   meeting: ReminderMeeting,
 ): Promise<string> {
-  if (!meeting.createdBy) return "RAMS";
-
-  const [entry] = await findUsersByIds([meeting.createdBy]);
-  if (!entry) return "RAMS";
-  return displayNameFor(entry);
+  return (await resolveMeetingOrganizerContact(meeting)).name;
 }
 
 /**

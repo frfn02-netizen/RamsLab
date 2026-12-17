@@ -161,6 +161,7 @@ function buildMeetingDocument(
     manualInternalParticipants: input.manualInternalParticipants ?? [],
     meetingLink: input.meetingLink ?? null,
     additionalReminderEmails: input.additionalReminderEmails ?? [],
+    calendarSequence: 0,
     recurrenceGroupId: options.recurrenceGroupId,
     recurrenceRule: options.recurrenceRule,
     createdAt: options.now,
@@ -218,11 +219,13 @@ export async function updateMeeting(
   input: UpdateMeetingInput,
   participantIds: ObjectId[] | undefined,
   expectedUpdatedAt?: Date,
+  calendarSequence?: number,
 ): Promise<Meeting | null> {
   const objectId = toObjectId(id);
   if (!objectId) return null;
 
   const set: Partial<Meeting> = { updatedAt: new Date() };
+  if (calendarSequence !== undefined) set.calendarSequence = calendarSequence;
   if (input.title !== undefined) set.title = input.title;
   if (input.description !== undefined) set.description = input.description;
   if (input.clientName !== undefined) set.clientName = input.clientName;
@@ -301,6 +304,7 @@ export async function cancelMeeting(
     },
     {
       $set: set,
+      $inc: { calendarSequence: 1 },
       $unset: {
         visibility: "",
         auditHistory: "",

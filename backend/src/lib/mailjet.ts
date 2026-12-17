@@ -27,11 +27,18 @@ export interface EmailSendResult {
   reason?: EmailFailureReason;
 }
 
+export interface TransactionalEmailAttachment {
+  contentType: string;
+  filename: string;
+  base64Content: string;
+}
+
 export interface TransactionalEmail {
   to: string;
   subject: string;
   text: string;
   html?: string;
+  attachments?: TransactionalEmailAttachment[];
 }
 
 export interface MailjetDiagnostics {
@@ -282,6 +289,15 @@ export async function sendEmail(
             Subject: message.subject,
             TextPart: message.text,
             ...(message.html ? { HTMLPart: message.html } : {}),
+            ...(message.attachments?.length
+              ? {
+                  Attachments: message.attachments.map((attachment) => ({
+                    ContentType: attachment.contentType,
+                    Filename: attachment.filename,
+                    Base64Content: attachment.base64Content,
+                  })),
+                }
+              : {}),
           },
         ],
       }),

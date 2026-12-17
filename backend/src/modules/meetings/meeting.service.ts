@@ -56,6 +56,10 @@ import type {
   MeetingStatus,
   MeetingUserSummary,
 } from "./meeting.types.js";
+import {
+  generateMeetingCalendarIcs,
+  type CalendarIcsPerson,
+} from "./calendar-ics.js";
 
 const MEETING_ALREADY_ENDED_MESSAGE =
   "Meeting has already ended and cannot be cancelled.";
@@ -367,10 +371,9 @@ function serialize(
 ): MeetingResponse {
   const creatorId = meeting.createdBy?.toString() ?? "";
   const isOrganizer = creatorId === actor.userId;
-  const canManageOwn =
-    actor.role === "ADMIN" || (isOrganizer && canManageOwnMeeting(actor));
-  const canEdit = canManageOwn;
-  const canDelete = canManageOwn && (actor.role === "ADMIN" || isOrganizer);
+  const canEdit = canEditMeeting(meeting, actor);
+  const canCancel = canCancelMeeting(meeting, actor);
+  const canDelete = canDeleteMeeting(meeting, actor);
   const primaryPicIds = meetingPrimaryPicIds(meeting);
   const primaryPics = primaryPicIds
     .map((id) => users.get(id.toString()))
@@ -401,6 +404,7 @@ function serialize(
     manualInternalParticipants: meeting.manualInternalParticipants ?? [],
     meetingLink: meeting.meetingLink ?? null,
     additionalReminderEmails: meeting.additionalReminderEmails ?? [],
+    calendarSequence: meeting.calendarSequence ?? 0,
     recurrenceGroupId: meeting.recurrenceGroupId ?? null,
     recurrenceRule: meeting.recurrenceRule ?? null,
     status: getMeetingStatus(meeting),
@@ -410,7 +414,7 @@ function serialize(
     createdAt: meeting.createdAt.toISOString(),
     updatedAt: meeting.updatedAt.toISOString(),
     canEdit,
-    canCancel: canEdit,
+    canCancel,
     canDelete,
     isOrganizer,
     involvesHighlightedUser: meetingInvolvesHighlightedUser(meeting),
@@ -499,15 +503,26 @@ function assertCanView(meeting: Meeting, actor: JwtPayload) {
   throw new HttpError(403, "You do not have access to this meeting");
 }
 
+function isAssignedPrimaryPic(meeting: Meeting, actor: JwtPayload) {
+  return meetingPrimaryPicIds(meeting).some(
+    (primaryPicId) => primaryPicId.toString() === actor.userId,
+  );
+}
+
 function canEditMeeting(meeting: Meeting, actor: JwtPayload) {
   return (
     canManageOwnMeeting(actor) &&
-    (actor.role === "ADMIN" || meeting.createdBy?.toString() === actor.userId)
+    (actor.role === "ADMIN" ||
+      meeting.createdBy?.toString() === actor.userId ||
+      isAssignedPrimaryPic(meeting, actor))
   );
 }
 
 function canCancelMeeting(meeting: Meeting, actor: JwtPayload) {
-  return canEditMeeting(meeting, actor);
+  return (
+    canManageOwnMeeting(actor) &&
+    (actor.role === "ADMIN" || meeting.createdBy?.toString() === actor.userId)
+  );
 }
 
 function canDeleteMeeting(meeting: Meeting, actor: JwtPayload) {
@@ -832,6 +847,72 @@ export async function getMeeting(id: string, actor: JwtPayload) {
   return response;
 }
 
+export async function getMeetingCalendarIcs(
+  id: string,
+  actor: JwtPayload,
+): Promise<string> {
+  const meeting = await findMeetingById(id);
+  if (!meeting) throw new HttpError(404, "Meeting not found");
+  assertCanView(meeting, actor);
+
+  const users = await userMapFor([meeting]);
+  const organizerSummary = meeting.createdBy
+    ? users.get(meeting.createdBy.toString())
+    : undefined;
+  const organizer: CalendarIcsPerson | null = organizerSummary
+    ? {
+        email: organizerSummary.email,
+        name: organizerSummary.displayName ?? organizerSummary.fullName,
+      }
+    : null;
+
+  const attendees: CalendarIcsPerson[] = [];
+  for (const participantId of meeting.participantIds ?? []) {
+    const participant = users.get(participantId.toString());
+    if (!participant) continue;
+    attendees.push({
+      email: participant.email,
+      name: participant.displayName ?? participant.fullName,
+    });
+  }
+  for (const email of [
+    ...(meeting.manualInternalParticipants ?? []),
+    ...(meeting.additionalReminderEmails ?? []),
+  ]) {
+    attendees.push({ email });
+  }
+
+  return generateMeetingCalendarIcs({ meeting, organizer, attendees });
+}
+
+function normalizedCalendarText(value: string | null | undefined): string {
+  return (value ?? "").trim();
+}
+
+function hasCalendarRelevantChange(
+  existing: Meeting,
+  candidate: {
+    title: string;
+    description: string;
+    startAt: Date;
+    endAt: Date;
+    location?: string | null;
+    meetingLink?: string | null;
+  },
+): boolean {
+  return (
+    candidate.title !== existing.title ||
+    normalizedCalendarText(candidate.description) !==
+      normalizedCalendarText(existing.description) ||
+    candidate.startAt.getTime() !== existing.startAt.getTime() ||
+    candidate.endAt.getTime() !== existing.endAt.getTime() ||
+    normalizedCalendarText(candidate.location) !==
+      normalizedCalendarText(existing.location) ||
+    normalizedCalendarText(candidate.meetingLink) !==
+      normalizedCalendarText(existing.meetingLink)
+  );
+}
+
 export async function createMeeting(
   input: CreateMeetingInput,
   actor: JwtPayload,
@@ -1078,6 +1159,9 @@ export async function updateMeeting(
       ? { meetingLink: candidate.meetingLink ?? null }
       : {}),
   };
+  const calendarSequence = hasCalendarRelevantChange(existing, candidate)
+    ? (existing.calendarSequence ?? 0) + 1
+    : undefined;
   const updated = await updateMeetingRecord(
     id,
     normalizedInput,
@@ -1085,6 +1169,7 @@ export async function updateMeeting(
       ? resolvedParticipants.participantIds
       : undefined,
     input.expectedUpdatedAt,
+    calendarSequence,
   );
   if (!updated) {
     throw new HttpError(

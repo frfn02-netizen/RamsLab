@@ -1,5 +1,10 @@
 import { isMailjetConfigured, sendEmail } from "../../../lib/mailjet.js";
 import {
+  calendarContentType,
+  calendarFilename,
+  generateMeetingCalendarIcs,
+} from "../../meetings/calendar-ics.js";
+import {
   classifyProviderFailure,
   type MeetingReminderChannelAdapter,
   type MeetingReminderMessage,
@@ -28,11 +33,37 @@ export class EmailMeetingReminderChannel implements MeetingReminderChannelAdapte
       intervalMinutes: message.intervalMinutes,
     });
 
+    const meetingId = message.meeting._id?.toString() ?? "";
+    const ics = generateMeetingCalendarIcs({
+      meeting: message.meeting,
+      method: "REQUEST",
+      organizer: message.organizerEmail
+        ? {
+            email: message.organizerEmail,
+            name: message.organizerName,
+          }
+        : null,
+      attendees: [
+        ...(message.attendees ?? []),
+        {
+          email: message.recipient.email,
+          name: message.recipient.displayName,
+        },
+      ],
+    });
+
     const result = await sendEmail({
       to: message.recipient.email,
       subject: rendered.subject,
       text: rendered.text,
       html: rendered.html,
+      attachments: [
+        {
+          contentType: calendarContentType("REQUEST"),
+          filename: calendarFilename(meetingId),
+          base64Content: Buffer.from(ics, "utf8").toString("base64"),
+        },
+      ],
     });
 
     if (result.sent) {

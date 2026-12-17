@@ -53,6 +53,8 @@ export interface Meeting {
   meetingLink: string | null;
   /** Extra reminder recipients without internal accounts. Email channel only. */
   additionalReminderEmails?: string[];
+  /** Monotonic revision for RFC 5545 SEQUENCE; absent on legacy documents. */
+  calendarSequence?: number;
   /** Shared across every materialized instance of a recurring series. */
   recurrenceGroupId?: string | null;
   recurrenceRule?: MeetingRecurrenceRule | null;
@@ -100,6 +102,7 @@ export interface MeetingResponse {
   manualInternalParticipants: string[];
   meetingLink: string | null;
   additionalReminderEmails: string[];
+  calendarSequence: number;
   recurrenceGroupId: string | null;
   recurrenceRule: MeetingRecurrenceRule | null;
   status: MeetingStatus;

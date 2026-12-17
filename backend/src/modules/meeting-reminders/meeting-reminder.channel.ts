@@ -1,4 +1,5 @@
 import type { Meeting } from "../meetings/meeting.types.js";
+import type { CalendarIcsPerson } from "../meetings/calendar-ics.js";
 import type {
   MeetingReminderFailureReason,
   MeetingReminderRecipient,
@@ -12,6 +13,8 @@ export interface MeetingReminderMessage {
   meeting: Meeting;
   recipient: MeetingReminderRecipient;
   organizerName: string;
+  organizerEmail?: string;
+  attendees?: CalendarIcsPerson[];
   primaryPicNames?: string[];
   timezone: string;
   intervalMinutes: number;

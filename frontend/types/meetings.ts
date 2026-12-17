@@ -61,6 +61,7 @@ export interface Meeting {
   manualInternalParticipants?: string[];
   meetingLink: string | null;
   additionalReminderEmails?: string[];
+  calendarSequence?: number;
   recurrenceGroupId?: string | null;
   recurrenceRule?: MeetingRecurrenceRule | null;
   status?: MeetingStatus;
