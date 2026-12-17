@@ -1458,15 +1458,36 @@ describe("workspace meeting detail page", () => {
       "https://meet.google.com/add-calendar",
     );
 
-    const outlook = screen.getByRole("menuitem", { name: "Outlook Calendar" });
-    const outlookUrl = new URL(outlook.getAttribute("href") ?? "");
-    expect(outlookUrl.hostname).toBe("outlook.live.com");
-    expect(outlookUrl.searchParams.get("subject")).toBe(
-      "Add to calendar sync",
+    const outlookWork = screen.getByRole("menuitem", {
+      name: "Outlook (Work / ITS)",
+    });
+    const outlookWorkUrl = new URL(outlookWork.getAttribute("href") ?? "");
+    expect(outlookWorkUrl.origin).toBe("https://outlook.office.com");
+    expect(outlookWorkUrl.pathname).toBe("/calendar/0/deeplink/compose");
+
+    const outlookPersonal = screen.getByRole("menuitem", {
+      name: "Outlook (Personal)",
+    });
+    const outlookPersonalUrl = new URL(
+      outlookPersonal.getAttribute("href") ?? "",
     );
-    expect(outlookUrl.searchParams.get("startdt")).toBe(
-      "2031-03-04T02:00:00.000Z",
+    expect(outlookPersonalUrl.origin).toBe("https://outlook.live.com");
+    expect(outlookPersonalUrl.pathname).toBe(
+      "/calendar/0/deeplink/compose",
     );
+    expect(outlookPersonalUrl.search).toBe(outlookWorkUrl.search);
+
+    for (const outlookUrl of [outlookWorkUrl, outlookPersonalUrl]) {
+      expect(outlookUrl.searchParams.get("subject")).toBe(
+        "Add to calendar sync",
+      );
+      expect(outlookUrl.searchParams.get("startdt")).toBe(
+        "2031-03-04T02:00:00.000Z",
+      );
+      expect(outlookUrl.searchParams.get("enddt")).toBe(
+        "2031-03-04T03:30:00.000Z",
+      );
+    }
     expect(
       screen.getByRole("menuitem", { name: "Download .ics" }),
     ).toBeInTheDocument();

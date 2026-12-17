@@ -52,8 +52,16 @@ export function buildGoogleCalendarUrl(
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }
 
+export type OutlookAccountType = "work" | "personal";
+
+const OUTLOOK_CALENDAR_ORIGINS: Record<OutlookAccountType, string> = {
+  work: "https://outlook.office.com",
+  personal: "https://outlook.live.com",
+};
+
 export function buildOutlookCalendarUrl(
   meeting: CalendarLinkMeeting,
+  accountType: OutlookAccountType = "work",
 ): string {
   const params = new URLSearchParams({
     path: "/calendar/action/compose",
@@ -66,5 +74,5 @@ export function buildOutlookCalendarUrl(
   const location = calendarLocationFor(meeting);
   if (body) params.set("body", body);
   if (location) params.set("location", location);
-  return `https://outlook.live.com/calendar/0/deeplink/compose?${params.toString()}`;
+  return `${OUTLOOK_CALENDAR_ORIGINS[accountType]}/calendar/0/deeplink/compose?${params.toString()}`;
 }

@@ -365,7 +365,11 @@ export default function MeetingDetail({
   const meetingUrl = safeMeetingUrl(meeting.meetingLink);
   const canJoinOnline = meeting.mode === "ONLINE" && Boolean(meetingUrl);
   const googleCalendarUrl = buildGoogleCalendarUrl(meeting);
-  const outlookCalendarUrl = buildOutlookCalendarUrl(meeting);
+  const outlookWorkCalendarUrl = buildOutlookCalendarUrl(meeting, "work");
+  const outlookPersonalCalendarUrl = buildOutlookCalendarUrl(
+    meeting,
+    "personal",
+  );
   const statusClass =
     status === "CANCELLED"
       ? "bg-[#FBE4E2] text-[var(--rams-red-dark)]"
@@ -508,14 +512,24 @@ export default function MeetingDetail({
                       Google Calendar
                     </a>
                     <a
-                      href={outlookCalendarUrl}
+                      href={outlookWorkCalendarUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       role="menuitem"
                       onClick={() => setCalendarMenuOpen(false)}
                       className="flex min-h-10 w-full items-center rounded-lg px-3 py-2 text-left text-sm font-medium text-[var(--rams-charcoal)] transition hover:bg-[#F8F6F3] hover:text-[var(--rams-red)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--rams-red)]"
                     >
-                      Outlook Calendar
+                      Outlook (Work / ITS)
+                    </a>
+                    <a
+                      href={outlookPersonalCalendarUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      role="menuitem"
+                      onClick={() => setCalendarMenuOpen(false)}
+                      className="flex min-h-10 w-full items-center rounded-lg px-3 py-2 text-left text-sm font-medium text-[var(--rams-charcoal)] transition hover:bg-[#F8F6F3] hover:text-[var(--rams-red)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--rams-red)]"
+                    >
+                      Outlook (Personal)
                     </a>
                     <button
                       type="button"
