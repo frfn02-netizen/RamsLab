@@ -37,6 +37,7 @@ function calendarDetailsFor(meeting: CalendarLinkMeeting): string {
 
 export function buildGoogleCalendarUrl(
   meeting: CalendarLinkMeeting,
+  userEmail?: string | null,
 ): string {
   const params = new URLSearchParams({
     action: "TEMPLATE",
@@ -49,7 +50,11 @@ export function buildGoogleCalendarUrl(
   const location = calendarLocationFor(meeting);
   if (details) params.set("details", details);
   if (location) params.set("location", location);
-  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+  const baseUrl = `https://calendar.google.com/calendar/render?${params.toString()}`;
+  const gmailAddress = userEmail?.trim();
+  return gmailAddress?.toLowerCase().endsWith("@gmail.com")
+    ? `${baseUrl}&authuser=${encodeURIComponent(gmailAddress)}`
+    : baseUrl;
 }
 
 export type OutlookAccountType = "work" | "personal";

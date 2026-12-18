@@ -364,7 +364,7 @@ export default function MeetingDetail({
   const canDelete = canDeleteMeeting(user, meeting);
   const meetingUrl = safeMeetingUrl(meeting.meetingLink);
   const canJoinOnline = meeting.mode === "ONLINE" && Boolean(meetingUrl);
-  const googleCalendarUrl = buildGoogleCalendarUrl(meeting);
+  const googleCalendarUrl = buildGoogleCalendarUrl(meeting, user?.email);
   const outlookWorkCalendarUrl = buildOutlookCalendarUrl(meeting, "work");
   const outlookPersonalCalendarUrl = buildOutlookCalendarUrl(
     meeting,

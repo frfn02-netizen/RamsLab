@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
   checkMeetingConflicts: vi.fn(),
   success: vi.fn(),
   notifyError: vi.fn(),
+  authEmail: "dosen@example.com" as string | null | undefined,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -47,7 +48,7 @@ vi.mock("@/components/providers/auth-providers", () => ({
   useAuth: () => ({
     user: {
       id: "user-1",
-      email: "dosen@example.com",
+      email: state.authEmail,
       role: "DOSEN",
       isActive: true,
     },
@@ -147,6 +148,7 @@ function setTimeRange(start: string, end: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  state.authEmail = "dosen@example.com";
   state.getUserDirectory.mockResolvedValue([
     { id: "user-2", email: "other@example.com", role: "DOSEN" },
     { id: "user-3", email: "third@example.com", role: "DOSEN" },
@@ -1457,6 +1459,7 @@ describe("workspace meeting detail page", () => {
     expect(googleUrl.searchParams.get("location")).toBe(
       "https://meet.google.com/add-calendar",
     );
+    expect(googleUrl.searchParams.has("authuser")).toBe(false);
 
     const outlookWork = screen.getByRole("menuitem", {
       name: "Outlook (Work / ITS)",
@@ -1499,6 +1502,45 @@ describe("workspace meeting detail page", () => {
     expect(
       screen.queryByRole("menu", { name: "Add to calendar options" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("adds the authenticated Gmail address as a Google Calendar authuser hint", async () => {
+    state.authEmail = "  rams.user@gmail.com  ";
+    state.getMeeting.mockResolvedValue(
+      makeMeeting({
+        title: "Gmail calendar sync",
+        startAt: "2031-03-04T02:00:00.000Z",
+        endAt: "2031-03-04T03:30:00.000Z",
+      }),
+    );
+
+    render(await MeetingsDetailPage({ params: Promise.resolve({ id: "m1" }) }));
+    await screen.findByRole("heading", { name: "Gmail calendar sync" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Add to calendar" }));
+
+    const google = screen.getByRole("menuitem", { name: "Google Calendar" });
+    const googleHref = google.getAttribute("href") ?? "";
+    const googleUrl = new URL(googleHref);
+    expect(googleUrl.searchParams.get("authuser")).toBe("rams.user@gmail.com");
+    expect(googleHref).toContain("&authuser=rams.user%40gmail.com");
+
+    const outlookWork = screen.getByRole("menuitem", {
+      name: "Outlook (Work / ITS)",
+    });
+    const outlookPersonal = screen.getByRole("menuitem", {
+      name: "Outlook (Personal)",
+    });
+    expect(
+      new URL(outlookWork.getAttribute("href") ?? "").searchParams.has(
+        "authuser",
+      ),
+    ).toBe(false);
+    expect(
+      new URL(outlookPersonal.getAttribute("href") ?? "").searchParams.has(
+        "authuser",
+      ),
+    ).toBe(false);
   });
 
   it("downloads the authenticated .ics file with a stable filename", async () => {
