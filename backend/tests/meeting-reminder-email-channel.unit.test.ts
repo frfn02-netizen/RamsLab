@@ -8,12 +8,20 @@ const mailjet = vi.hoisted(() => ({
 
 vi.mock("../src/lib/mailjet.js", () => mailjet);
 
+const flags = vi.hoisted(() => ({ invitesEnabled: false }));
+vi.mock("../src/config/meeting-invites.js", () => ({
+  isMeetingCalendarInvitesEnabled: () => flags.invitesEnabled,
+  meetingUsesCalendarInvites: (meeting: { recurrenceGroupId?: string | null }) =>
+    flags.invitesEnabled && !meeting.recurrenceGroupId,
+}));
+
 import { EmailMeetingReminderChannel } from "../src/modules/meeting-reminders/channels/email.js";
 import type { Meeting } from "../src/modules/meetings/meeting.types.js";
 
 describe("email meeting reminder channel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    flags.invitesEnabled = false;
     mailjet.isMailjetConfigured.mockReturnValue(true);
     mailjet.sendEmail.mockResolvedValue({
       sent: true,
@@ -87,5 +95,52 @@ describe("email meeting reminder channel", () => {
       'ORGANIZER;CN="Organizer":mailto:organizer@rams.test\r\n',
     );
     expect(ics).toContain("mailto:participant@rams.test\r\n");
+  });
+
+  describe("while calendar invites are enabled", () => {
+    const base = {
+      _id: new ObjectId("0000000000000000000000e9"),
+      title: "Invite-covered sync",
+      description: "",
+      mode: "ONLINE",
+      location: null,
+      meetingLink: "https://meet.example.com/x",
+      startAt: new Date("2031-03-04T02:00:00.000Z"),
+      endAt: new Date("2031-03-04T03:00:00.000Z"),
+      createdBy: new ObjectId("0000000000000000000000e1"),
+      participantIds: [],
+      calendarSequence: 0,
+    };
+    const message = {
+      recipient: {
+        userId: "0000000000000000000000e1",
+        email: "creator@rams.test",
+        displayName: "Creator",
+        role: "DOSEN" as const,
+      },
+      organizerName: "Creator",
+      timezone: "Asia/Jakarta",
+      intervalMinutes: 60,
+    };
+
+    it("leaves the .ics off reminders for single meetings", async () => {
+      flags.invitesEnabled = true;
+      await new EmailMeetingReminderChannel().send({
+        ...message,
+        meeting: { ...base, recurrenceGroupId: null } as Meeting,
+      });
+      expect(mailjet.sendEmail.mock.calls[0]![0]).not.toHaveProperty(
+        "attachments",
+      );
+    });
+
+    it("keeps the .ics on reminders for recurring meetings", async () => {
+      flags.invitesEnabled = true;
+      await new EmailMeetingReminderChannel().send({
+        ...message,
+        meeting: { ...base, recurrenceGroupId: "series-1" } as Meeting,
+      });
+      expect(mailjet.sendEmail.mock.calls[0]![0].attachments).toHaveLength(1);
+    });
   });
 });

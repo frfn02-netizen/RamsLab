@@ -215,6 +215,13 @@ const baseEnvSchema = z.object({
     1_000,
     86_400_000,
   ),
+  // ---------------------------------------------------------------------------
+  // Meeting calendar invites
+  // ---------------------------------------------------------------------------
+  MEETING_CALENDAR_INVITES_ENABLED: optionalLowercaseEnum(
+    "MEETING_CALENDAR_INVITES_ENABLED",
+    ["true", "false"],
+  ),
   MEETINGS_HIGHLIGHTED_USER_IDS: optionalString(
     "MEETINGS_HIGHLIGHTED_USER_IDS",
   ).refine((value) => {

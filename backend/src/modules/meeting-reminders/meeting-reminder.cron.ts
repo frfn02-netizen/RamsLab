@@ -3,7 +3,37 @@ import type { Request, Response } from "express";
 
 import { env } from "../../config/env.js";
 import { readMeetingReminderConfig } from "../../config/meeting-reminders.js";
-import { runMeetingReminderCycle } from "./meeting-reminder.service.js";
+import { runMeetingInviteCycle } from "../meeting-invites/meeting-invite.service.js";
+import {
+  runMeetingReminderCycle,
+  type RunMeetingReminderCycleOptions,
+} from "./meeting-reminder.service.js";
+
+/**
+ * One scheduled pass over meeting email: reminders first, then calendar
+ * invites waiting to be sent or retried. An invite failure is logged and does
+ * not hide the reminder result.
+ */
+export async function runMeetingDeliveryCycle(
+  options: RunMeetingReminderCycleOptions = {},
+) {
+  const logger = options.logger ?? console;
+  const reminders = await runMeetingReminderCycle(options);
+  try {
+    const invites = await runMeetingInviteCycle({
+      ...(options.now ? { now: options.now } : {}),
+      ...(options.config ? { config: options.config } : {}),
+      logger,
+    });
+    return { ...reminders, invites };
+  } catch (error) {
+    logger.error(
+      "Meeting invite cycle failed",
+      error instanceof Error ? error : new Error(String(error)),
+    );
+    return reminders;
+  }
+}
 
 export function validCronAuthorization(request: Request) {
   const secret = env.CRON_SECRET?.trim();
@@ -19,7 +49,7 @@ export function validCronAuthorization(request: Request) {
 
 export async function runMeetingReminderCron() {
   const config = readMeetingReminderConfig();
-  return runMeetingReminderCycle({ config, logger: console });
+  return runMeetingDeliveryCycle({ config, logger: console });
 }
 
 export async function meetingReminderCronController(

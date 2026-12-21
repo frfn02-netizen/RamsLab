@@ -16,6 +16,8 @@ import { createVideoIndexes } from "./modules/videos/video.index.js";
 import { createMeetingIndexes } from "./modules/meetings/meeting.index.js";
 import { createAuthIndexes } from "./modules/auth/auth.index.js";
 import { createMeetingReminderIndexes } from "./modules/meeting-reminders/meeting-reminder.index.js";
+import { createMeetingInviteIndexes } from "./modules/meeting-invites/meeting-invite.index.js";
+import { isMeetingCalendarInvitesEnabled } from "./config/meeting-invites.js";
 import {
   startMeetingReminderScheduler,
   stopMeetingReminderScheduler,
@@ -47,6 +49,10 @@ async function startServer() {
     await createAuthIndexes();
 
     await createMeetingReminderIndexes();
+    await createMeetingInviteIndexes();
+    console.log(
+      `Meeting calendar invites are ${isMeetingCalendarInvitesEnabled() ? "enabled" : "disabled (set MEETING_CALENDAR_INVITES_ENABLED=true)"}.`,
+    );
 
     if (!isMailjetConfigured()) {
       console.warn(

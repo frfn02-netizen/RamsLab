@@ -1,3 +1,4 @@
+import { meetingUsesCalendarInvites } from "../../../config/meeting-invites.js";
 import { isMailjetConfigured, sendEmail } from "../../../lib/mailjet.js";
 import {
   calendarContentType,
@@ -33,37 +34,46 @@ export class EmailMeetingReminderChannel implements MeetingReminderChannelAdapte
       intervalMinutes: message.intervalMinutes,
     });
 
+    // When the meeting already reached calendars through an emailed invite,
+    // a second REQUEST here could bring back an event the recipient declined.
+    const attachCalendar = !meetingUsesCalendarInvites(message.meeting);
     const meetingId = message.meeting._id?.toString() ?? "";
-    const ics = generateMeetingCalendarIcs({
-      meeting: message.meeting,
-      method: "REQUEST",
-      organizer: message.organizerEmail
-        ? {
-            email: message.organizerEmail,
-            name: message.organizerName,
-          }
-        : null,
-      attendees: [
-        ...(message.attendees ?? []),
-        {
-          email: message.recipient.email,
-          name: message.recipient.displayName,
-        },
-      ],
-    });
+    const ics = attachCalendar
+      ? generateMeetingCalendarIcs({
+          meeting: message.meeting,
+          method: "REQUEST",
+          organizer: message.organizerEmail
+            ? {
+                email: message.organizerEmail,
+                name: message.organizerName,
+              }
+            : null,
+          attendees: [
+            ...(message.attendees ?? []),
+            {
+              email: message.recipient.email,
+              name: message.recipient.displayName,
+            },
+          ],
+        })
+      : null;
 
     const result = await sendEmail({
       to: message.recipient.email,
       subject: rendered.subject,
       text: rendered.text,
       html: rendered.html,
-      attachments: [
-        {
-          contentType: calendarContentType("REQUEST"),
-          filename: calendarFilename(meetingId),
-          base64Content: Buffer.from(ics, "utf8").toString("base64"),
-        },
-      ],
+      ...(ics
+        ? {
+            attachments: [
+              {
+                contentType: calendarContentType("REQUEST"),
+                filename: calendarFilename(meetingId),
+                base64Content: Buffer.from(ics, "utf8").toString("base64"),
+              },
+            ],
+          }
+        : {}),
     });
 
     if (result.sent) {

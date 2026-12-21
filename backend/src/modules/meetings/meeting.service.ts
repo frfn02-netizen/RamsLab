@@ -60,6 +60,7 @@ import {
   generateMeetingCalendarIcs,
   type CalendarIcsPerson,
 } from "./calendar-ics.js";
+import { scheduleMeetingCalendarInvites } from "../meeting-invites/meeting-invite.service.js";
 
 const MEETING_ALREADY_ENDED_MESSAGE =
   "Meeting has already ended and cannot be cancelled.";
@@ -992,6 +993,7 @@ export async function createMeeting(
       creatorId,
       manualParticipants.participantIds,
     );
+    await scheduleMeetingCalendarInvites(meeting);
     const [response] = await hydrate([meeting], actor);
     return {
       meeting: response,
@@ -1178,6 +1180,7 @@ export async function updateMeeting(
     );
   }
 
+  await scheduleMeetingCalendarInvites(updated);
   const [response] = await hydrate([updated], actor);
   return { meeting: response, conflicts };
 }
@@ -1219,6 +1222,7 @@ export async function cancelMeeting(
     throw new HttpError(409, "Meeting is already cancelled");
   }
 
+  await scheduleMeetingCalendarInvites(updated);
   const [response] = await hydrate([updated], actor);
   return response;
 }
@@ -1244,6 +1248,7 @@ export async function deleteMeeting(
 
   const deleted = await deleteMeetingRecord(id);
   if (!deleted) throw new HttpError(404, "Meeting not found");
+  await scheduleMeetingCalendarInvites(existing, { deleted: true });
   return 1;
 }
 

@@ -5,6 +5,7 @@ import cron, {
 } from "node-cron";
 
 import { readMeetingReminderConfig } from "../../config/meeting-reminders.js";
+import { runMeetingDeliveryCycle } from "./meeting-reminder.cron.js";
 import {
   runMeetingReminderCycle,
   type MeetingReminderLogger,
@@ -55,7 +56,7 @@ export function startMeetingReminderScheduler(
     return;
   }
 
-  const runCycle = options.runCycle ?? runMeetingReminderCycle;
+  const runCycle = options.runCycle ?? runMeetingDeliveryCycle;
   const schedule = options.schedule ?? cron.schedule;
 
   scheduledTask = schedule(

@@ -76,6 +76,39 @@ Delivery status:
 - Expired `sending` leases become `unknown` for operator review.
 - Exactly-once delivery is not guaranteed. Final account and meeting checks run immediately before the adapter call, but a small race remains between that check and the external provider request. An already-started external request cannot be transactionally cancelled.
 
+### Meeting calendar invites
+
+With `MEETING_CALENDAR_INVITES_ENABLED=true`, a single (non-recurring) meeting
+is added to the calendar of its creator and every invited participant: the
+same recipients as reminders, including emails added by hand. Each recipient
+gets an email with an `.ics` attachment (`METHOD:REQUEST` or `METHOD:CANCEL`).
+Outlook and Google Calendar read it as a meeting invite.
+
+| Change in RAMS                               | What each recipient gets                    |
+| -------------------------------------------- | ------------------------------------------- |
+| Meeting created                              | Invitation                                  |
+| Title, time, location, link, or agenda edited | Updated invitation (same UID, higher SEQUENCE) |
+| Participant added                            | Invitation, sent to that participant only   |
+| Participant removed                          | Cancellation, sent to that participant only |
+| Meeting cancelled or deleted                 | Cancellation                                |
+
+How it works:
+
+- The meeting service records the wanted state per recipient in
+  `meeting_calendar_invites` and returns. A failure there is logged and never
+  fails the meeting request.
+- The invites for that meeting are then sent in the background. The scheduled
+  cycle (in-process scheduler and `/api/cron/meeting-reminders`) sends anything
+  left over and retries failures with the `MEETING_REMINDER_*` retry settings.
+- SEQUENCE only grows per recipient, so calendars never ignore a newer message
+  as stale. The organizer in the `.ics` is the meeting creator.
+- Ambiguous provider outcomes and expired leases are retried, unlike
+  reminders: resending the same UID and SEQUENCE updates the existing event.
+- Meetings that have already ended are left alone. Recurring series are not
+  covered yet; they keep the `.ics` attached to their reminder emails.
+- While invites are on, reminders for single meetings no longer attach an
+  `.ics`, so a reminder cannot bring back an event a recipient declined.
+
 ### Agenda access
 
 The shared Meetings agenda is restricted to authenticated `ADMIN` and `DOSEN`
