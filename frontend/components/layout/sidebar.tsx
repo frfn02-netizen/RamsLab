@@ -72,6 +72,10 @@ const ICONS: Record<string, ReactNode> = {
     <Icon d="M10 17.5v-6l-4-2.5M10 11.5l4-2.5M3 4.5l7 3 7-3v9l-7 3-7-3z" />
   ),
   tracking: <Icon d="M10 17.5a7.5 7.5 0 100-15 7.5 7.5 0 000 15zM10 5v5l3 2" />,
+  // A person with a padlock: this menu controls who can sign in.
+  accounts: (
+    <Icon d="M8 9a3 3 0 100-6 3 3 0 000 6zM2 17c0-3 2.7-5 6-5 .9 0 1.8.2 2.6.5M12.5 13.5h5v4h-5zM13.5 13.5V12a1.5 1.5 0 013 0v1.5" />
+  ),
 };
 
 export default function Sidebar() {

@@ -13,8 +13,19 @@ import {
   renameInternalAccountController,
   resetUserPasswordController,
 } from "./user.controller.js";
+import {
+  deactivateUserController,
+  deleteUserController,
+  getDeletionImpactController,
+  listUsersController,
+  updateUserAccessController,
+} from "./user-admin.controller.js";
 
 const router = Router();
+
+// Account management menu (ADMIN only). Every write revokes the target's
+// sessions through tokenVersion.
+router.get("/", authenticate, requireRole("ADMIN"), listUsersController);
 
 router.post(
   "/internal",
@@ -48,6 +59,34 @@ router.post(
     keyGenerator: (req) => req.user?.userId ?? req.ip ?? "unknown",
   }),
   resetUserPasswordController,
+);
+
+router.get(
+  "/:id/deletion-impact",
+  authenticate,
+  requireRole("ADMIN"),
+  getDeletionImpactController,
+);
+
+router.patch(
+  "/:id",
+  authenticate,
+  requireRole("ADMIN"),
+  updateUserAccessController,
+);
+
+router.post(
+  "/:id/deactivate",
+  authenticate,
+  requireRole("ADMIN"),
+  deactivateUserController,
+);
+
+router.delete(
+  "/:id",
+  authenticate,
+  requireRole("ADMIN"),
+  deleteUserController,
 );
 
 export default router;

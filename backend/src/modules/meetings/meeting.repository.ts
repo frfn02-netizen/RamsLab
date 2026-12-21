@@ -331,3 +331,145 @@ export async function deleteMeetingsByRecurrenceGroup(
   });
   return result.deletedCount;
 }
+
+// ========================================
+// ACCOUNT DELETION SUPPORT
+// ========================================
+
+/** Every meeting field that stores a user id. */
+export function meetingsReferencingUserFilter(userId: ObjectId): Filter<Meeting> {
+  return {
+    $or: [
+      { createdBy: userId },
+      { primaryPicId: userId },
+      { primaryPicIds: userId },
+      { picIds: userId },
+      { organizerId: userId },
+      { delegatedUserIds: userId },
+      { participantIds: userId },
+      { cancelledBy: userId },
+    ],
+  };
+}
+
+/**
+ * True when removing `userId` would leave a meeting without any primary PIC or
+ * without any PIC. Such meetings must be reassigned before the account goes,
+ * because the edit form rejects a meeting with no PIC.
+ */
+export function meetingLosesAllPics(
+  meeting: Pick<Meeting, "primaryPicId" | "primaryPicIds" | "picIds">,
+  userId: ObjectId,
+): boolean {
+  const primary = meeting.primaryPicIds?.length
+    ? meeting.primaryPicIds
+    : meeting.primaryPicId
+      ? [meeting.primaryPicId]
+      : [];
+  const pics = meeting.picIds ?? [];
+  const leavesNone = (ids: ObjectId[]) =>
+    ids.some((id) => id.equals(userId)) &&
+    ids.every((id) => id.equals(userId));
+  return leavesNone(primary) || leavesNone(pics);
+}
+
+export interface UserMeetingReferenceSummary {
+  total: number;
+  upcoming: number;
+  created: number;
+  /** Upcoming, not cancelled meetings where the user is the only (primary) PIC. */
+  blocking: Pick<Meeting, "_id" | "title" | "startAt">[];
+}
+
+export async function summarizeUserMeetingReferences(
+  userId: ObjectId,
+  now = new Date(),
+): Promise<UserMeetingReferenceSummary> {
+  const collection = getMeetingsCollection();
+  const filter = meetingsReferencingUserFilter(userId);
+  const upcomingFilter: Filter<Meeting> = {
+    ...filter,
+    endAt: { $gt: now },
+    cancelledAt: { $exists: false },
+  };
+
+  const [total, upcoming, created, picCandidates] = await Promise.all([
+    collection.countDocuments(filter),
+    collection.countDocuments(upcomingFilter),
+    collection.countDocuments({ createdBy: userId }),
+    collection
+      .find(
+        {
+          endAt: { $gt: now },
+          cancelledAt: { $exists: false },
+          $or: [
+            { primaryPicId: userId },
+            { primaryPicIds: userId },
+            { picIds: userId },
+          ],
+        },
+        {
+          projection: {
+            title: 1,
+            startAt: 1,
+            primaryPicId: 1,
+            primaryPicIds: 1,
+            picIds: 1,
+          },
+        },
+      )
+      .sort({ startAt: 1 })
+      .limit(SECURITY_LIMITS.maxListResults)
+      .toArray(),
+  ]);
+
+  return {
+    total,
+    upcoming,
+    created,
+    blocking: picCandidates
+      .filter((meeting) => meetingLosesAllPics(meeting, userId))
+      .map(({ _id, title, startAt }) => ({ _id, title, startAt })),
+  };
+}
+
+/**
+ * Removes a deleted account from every meeting role list. `createdBy` and
+ * `cancelledBy` are kept as historical references; the API already renders a
+ * missing creator as null, and only admins can edit such a meeting afterwards.
+ */
+export async function removeUserFromMeetings(userId: ObjectId): Promise<number> {
+  const collection = getMeetingsCollection();
+  const now = new Date();
+  const touched = await collection.distinct("_id", {
+    $or: [
+      { primaryPicId: userId },
+      { primaryPicIds: userId },
+      { picIds: userId },
+      { organizerId: userId },
+      { delegatedUserIds: userId },
+      { participantIds: userId },
+    ],
+  });
+  if (touched.length === 0) return 0;
+
+  await collection.updateMany({ _id: { $in: touched } }, {
+    $pull: {
+      primaryPicIds: userId,
+      picIds: userId,
+      delegatedUserIds: userId,
+      participantIds: userId,
+    },
+    $set: { updatedAt: now },
+  } as never);
+  await collection.updateMany(
+    { _id: { $in: touched }, primaryPicId: userId },
+    { $unset: { primaryPicId: "" } },
+  );
+  await collection.updateMany(
+    { _id: { $in: touched }, organizerId: userId },
+    { $unset: { organizerId: "" } },
+  );
+
+  return touched.length;
+}

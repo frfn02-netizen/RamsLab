@@ -92,3 +92,14 @@ describe("dashboard navigation", () => {
     );
   });
 });
+
+describe("accounts navigation", () => {
+  it("shows the Accounts menu to admins under System", () => {
+    state.pathname = "/dashboard/accounts";
+    render(<Sidebar />);
+    expect(screen.getByRole("link", { name: "Accounts" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+});

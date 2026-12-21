@@ -22,7 +22,7 @@ export async function findUserByEmail(email: string): Promise<User | null> {
   });
 }
 
-function escapeRegExp(value: string): string {
+export function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 

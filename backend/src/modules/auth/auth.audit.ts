@@ -2,13 +2,22 @@ import { Collection, ObjectId } from "mongodb";
 import { getDatabase } from "../../config/database.js";
 
 export type AuthAuditAction =
-  "PASSWORD_CHANGED" | "PASSWORD_RESET_COMPLETED" | "ADMIN_PASSWORD_RESET";
+  | "PASSWORD_CHANGED"
+  | "PASSWORD_RESET_COMPLETED"
+  | "ADMIN_PASSWORD_RESET"
+  | "ADMIN_USER_ROLE_CHANGED"
+  | "ADMIN_USER_ACTIVATED"
+  | "ADMIN_USER_DEACTIVATED"
+  | "ADMIN_USER_DELETED";
 
 export interface AuthAuditLog {
   _id?: ObjectId;
   action: AuthAuditAction;
   actorUserId: ObjectId | null;
   targetUserId: ObjectId;
+  /** Kept for account changes so the log stays readable after a hard delete. */
+  targetEmail?: string;
+  details?: Record<string, string | number | boolean | null>;
   ip?: string;
   createdAt: Date;
 }

@@ -50,7 +50,10 @@ export const dashboardNavigationGroups: readonly DashboardNavGroup[] = [
   },
   {
     label: "System",
-    items: [["Tracking", "/dashboard/tracking", "tracking"]],
+    items: [
+      ["Tracking", "/dashboard/tracking", "tracking"],
+      ["Accounts", "/dashboard/accounts", "accounts"],
+    ],
   },
 ];
 
