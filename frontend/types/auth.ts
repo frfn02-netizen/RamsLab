@@ -1,4 +1,4 @@
-export type UserRole = "ADMIN" | "DOSEN" | "ALUMNI";
+export type UserRole = "ADMIN" | "DOSEN" | "RESEARCH_ASSOCIATE" | "ALUMNI";
 
 export interface AuthUser {
   id: string;
@@ -7,6 +7,8 @@ export interface AuthUser {
   role: UserRole;
   isActive: boolean;
   permissions?: string[];
+  /** Alumni account with the Research Associate add-on (meetings access). */
+  researchAssociate?: boolean;
   mustChangePassword?: boolean;
 }
 
@@ -27,7 +29,7 @@ export interface LoginResponse {
   user: AuthUser;
 }
 
-export type InternalAccountRole = "ADMIN" | "DOSEN";
+export type InternalAccountRole = "ADMIN" | "DOSEN" | "RESEARCH_ASSOCIATE";
 
 export interface InternalAccountInput {
   fullName: string;

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
+import { hasMeetingAccess } from "../users/user.access.js";
 import { HttpError } from "../../middlewares/error.middleware.js";
 import { SECURITY_LIMITS } from "../../config/security.js";
 import { isSafeMeetingUrl } from "../../lib/url-security.js";
@@ -86,7 +87,7 @@ async function withoutInternalRecipientEmails(
   if (!emails || emails.length === 0) return emails;
 
   // Internal staff should be added as participants, not duplicated through the
-  // free-form reminder list. Match against every active ADMIN/DOSEN address.
+  // free-form reminder list. Match against every active meeting member.
   const internalEmails = new Set(
     (await findActiveInternalEmailContacts()).map((contact) =>
       contact.email.trim().toLowerCase(),
@@ -265,7 +266,7 @@ async function assertValidParticipants(ids: ObjectId[]) {
     entries
       .filter(
         (entry) =>
-          entry.isActive && (entry.role === "ADMIN" || entry.role === "DOSEN"),
+          entry.isActive && hasMeetingAccess(entry),
       )
       .map((entry) => entry._id?.toString()),
   );
@@ -290,11 +291,11 @@ function summary(entry: UserDirectoryEntry): MeetingUserSummary {
 }
 
 function isInternalRole(actor: JwtPayload) {
-  return actor.role === "ADMIN" || actor.role === "DOSEN";
+  return hasMeetingAccess(actor);
 }
 
 function canManageOwnMeeting(actor: JwtPayload) {
-  return actor.role === "ADMIN" || actor.role === "DOSEN";
+  return hasMeetingAccess(actor);
 }
 
 function assertSharedAgendaAccess(actor: JwtPayload) {
@@ -730,7 +731,7 @@ async function assertValidPics(ids: ObjectId[]) {
     entries
       .filter(
         (entry) =>
-          entry.isActive && (entry.role === "ADMIN" || entry.role === "DOSEN"),
+          entry.isActive && hasMeetingAccess(entry),
       )
       .map((entry) => entry._id?.toString()),
   );

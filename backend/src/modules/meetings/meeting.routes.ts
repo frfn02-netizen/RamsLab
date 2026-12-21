@@ -1,6 +1,9 @@
 import { Router } from "express";
 import { authenticate } from "../../middlewares/auth.middlewares.js";
-import { requireRole } from "../../middlewares/role.middlewares.js";
+import {
+  PERMISSIONS,
+  requirePermission,
+} from "../../middlewares/permission.middlewares.js";
 import {
   checkConflictsController,
   cancelMeetingController,
@@ -22,8 +25,10 @@ router.use((_req, res, next) => {
   next();
 });
 
-const internalOnly = requireRole("ADMIN", "DOSEN");
-const meetingMutator = requireRole("ADMIN", "DOSEN");
+// ADMIN, DOSEN, RESEARCH_ASSOCIATE and alumni with the Research Associate
+// add-on all carry these permissions; see users/user.access.ts.
+const internalOnly = requirePermission(PERMISSIONS.MEETINGS_ACCESS);
+const meetingMutator = requirePermission(PERMISSIONS.MEETINGS_CREATE);
 
 router.get("/agenda", internalOnly, getMeetingAgendaController);
 router.get("/calendar", internalOnly, getMeetingCalendarController);

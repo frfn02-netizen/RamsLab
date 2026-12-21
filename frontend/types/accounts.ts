@@ -8,6 +8,8 @@ export interface AdminAccount {
   displayName: string;
   role: UserRole;
   isActive: boolean;
+  /** Alumni account with the Research Associate add-on (meetings access). */
+  researchAssociate: boolean;
   mustChangePassword: boolean;
   lastLoginAt: string | null;
   createdAt: string | null;
@@ -35,6 +37,7 @@ export interface AccountGuardViolation {
     | "SELF_ACTION"
     | "LAST_ADMIN"
     | "ALUMNI_ROLE_LOCKED"
+    | "ALUMNI_ONLY_ADDON"
     | "LINKED_PROFILE"
     | "SOLE_MEETING_PIC";
   message: string;

@@ -1,3 +1,4 @@
+import type { InternalAccountRole } from "@/types/auth";
 import { apiRequest, apiRequestWithMeta } from "./client";
 import type {
   AccountDeletionImpact,
@@ -35,7 +36,11 @@ export async function getAdminAccounts(
 
 export const updateAdminAccount = (
   id: string,
-  input: { role?: "ADMIN" | "DOSEN"; isActive?: boolean },
+  input: {
+    role?: InternalAccountRole;
+    isActive?: boolean;
+    researchAssociate?: boolean;
+  },
 ) =>
   apiRequest<AdminAccount>(userPath(id), {
     method: "PATCH",

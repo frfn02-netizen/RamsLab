@@ -15,6 +15,9 @@ import {
 const NAV_ICONS: Record<string, string> = {
   "/meetings":
     "M3 3h5.5v5.5H3zM11.5 3H17v5.5h-5.5zM3 11.5h5.5V17H3zM11.5 11.5H17V17h-5.5z",
+  // Same person-with-check glyph as the dashboard Alumni item.
+  "/dashboard/alumni/profile":
+    "M10 10a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM3 17.5c0-3.04 3.13-5.5 7-5.5s7 2.46 7 5.5M13 6l2 2 3-3",
 };
 
 function NavIcon({ href }: { href: string }) {
@@ -76,7 +79,7 @@ function WorkspaceIdentity({ compact = false }: { compact?: boolean }) {
 function WorkspaceNavLinks({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const { user } = useAuth();
-  const items = visibleMeetingsNavItems(user?.role);
+  const items = visibleMeetingsNavItems(user?.role, user?.permissions ?? []);
 
   return (
     <div className="space-y-0.5">

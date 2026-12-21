@@ -1573,7 +1573,10 @@ export default function MeetingForm({
     }));
   }
 
-  const internalUsers = users.filter((entry) => entry.role !== "ALUMNI");
+  // Plain alumni never join meetings; alumni with the Research Associate add-on do.
+  const internalUsers = users.filter(
+    (entry) => entry.role !== "ALUMNI" || entry.researchAssociate === true,
+  );
   const picDirectory = internalUsers;
   const participantDirectory = internalUsers.filter(
     (entry) => entry.id !== user?.id,

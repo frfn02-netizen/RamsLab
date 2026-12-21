@@ -4,6 +4,7 @@ import { HttpError } from "../../middlewares/error.middleware.js";
 import { generateTemporaryPassword } from "../auth/auth.utils.js";
 import { getUsersCollection } from "./user.repository.js";
 import { USER_ROLES } from "./user.types.js";
+import type { InternalRole } from "./user.access.js";
 
 export interface CreateAlumniUserInput {
   email: string;
@@ -53,7 +54,7 @@ export interface CreateDosenUserInput {
 export interface CreateInternalAccountInput {
   fullName: string;
   email: string;
-  role: "ADMIN" | "DOSEN";
+  role: InternalRole;
 }
 
 /**

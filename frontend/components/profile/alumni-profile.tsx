@@ -20,6 +20,7 @@ import { uploadMyAlumniPhoto } from "@/lib/api/alumni";
 import ProfilePhotoField from "@/components/dashboard/profile-photo-field";
 import AlumniReviewStatus from "@/components/profile/alumni-review-status";
 import { getUserFacingError } from "@/lib/api/errors";
+import { canAccessMeetingsWorkspace } from "@/lib/authz";
 import { assetPath } from "@/lib/asset-path";
 import { isCohortYearInputConstrained } from "@/lib/alumni-angkatan-suggestion";
 import {
@@ -277,6 +278,17 @@ export default function AlumniProfile() {
             title="My Alumni Profile"
             description="Complete your profile so the RAMS community can recognize your journey"
             titleClassName="text-[var(--rams-red)]"
+            action={
+              // Alumni who are also Research Associates use one login for both.
+              canAccessMeetingsWorkspace(user.role, user.permissions ?? []) ? (
+                <Link
+                  href="/meetings"
+                  className="inline-flex min-h-11 items-center justify-center rounded-md border border-[var(--border)] bg-white px-4 text-sm font-semibold text-[var(--rams-charcoal)] transition-colors hover:bg-[var(--rams-gray-light)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rams-red)]"
+                >
+                  Open meetings workspace
+                </Link>
+              ) : undefined
+            }
           />
 
           {error && <ErrorState message={error} />}

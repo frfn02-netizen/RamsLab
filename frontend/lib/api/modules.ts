@@ -1,3 +1,4 @@
+import type { InternalAccountRole } from "@/types/auth";
 import {
   apiRequest,
   apiRequestWithMeta,
@@ -101,7 +102,7 @@ export interface RenamedInternalAccount {
   id: string;
   displayName: string;
   email: string;
-  role: "ADMIN" | "DOSEN";
+  role: InternalAccountRole;
   profileUpdated: boolean;
 }
 

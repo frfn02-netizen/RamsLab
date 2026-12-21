@@ -5,4 +5,6 @@ export interface JwtPayload {
   role: UserRole;
   tokenVersion: number;
   permissions?: string[];
+  /** Alumni account with the Research Associate add-on. */
+  researchAssociate?: boolean;
 }

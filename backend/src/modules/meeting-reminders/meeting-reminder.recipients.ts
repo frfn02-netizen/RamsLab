@@ -4,6 +4,7 @@ import {
   findReminderContactsByIds,
   findUsersByIds,
 } from "../users/user.repository.js";
+import { hasMeetingAccess } from "../users/user.access.js";
 import type { UserReminderContact } from "../users/user.types.js";
 import type { Meeting } from "../meetings/meeting.types.js";
 import type { MeetingReminderRecipient } from "./meeting-reminder.types.js";
@@ -18,16 +19,10 @@ type ReminderMeeting = Pick<
   | "primaryPicId"
   | "primaryPicIds"
 >;
-type EligibleRole = "ADMIN" | "DOSEN";
 
 const EXTRA_RECIPIENT_PREFIX = "email:";
 const EMAIL_PATTERN = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 
-function isEligibleRole(
-  role: UserReminderContact["role"],
-): role is EligibleRole {
-  return role === "ADMIN" || role === "DOSEN";
-}
 
 function displayNameFor(entry: UserReminderContact): string {
   const fallback = entry.email.split("@", 1)[0] || entry.email;
@@ -41,7 +36,7 @@ export function filterEligibleReminderRecipients(
   const recipients: MeetingReminderRecipient[] = [];
 
   for (const entry of entries) {
-    if (!entry._id || !entry.isActive || !isEligibleRole(entry.role)) {
+    if (!entry._id || !entry.isActive || !hasMeetingAccess(entry)) {
       continue;
     }
 

@@ -56,7 +56,7 @@ export interface MeetingReminderRecipient {
   userId: string;
   email: string;
   displayName: string;
-  role: Extract<UserRole, "ADMIN" | "DOSEN">;
+  role: UserRole;
 }
 
 export type ReminderFailureDisposition = "retryable" | "rejected" | "ambiguous";

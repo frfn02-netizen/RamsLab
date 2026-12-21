@@ -7,10 +7,11 @@ import { useToast } from "@/components/providers/toast-providers";
 import { getUserFacingError } from "@/lib/api/errors";
 import { createInternalAccount } from "@/lib/api/modules";
 import { dosenCopy } from "@/lib/dosen-copy";
+import type { InternalAccountRole } from "@/types/auth";
 
 type CreatedAccount = {
   email: string;
-  role: "ADMIN" | "DOSEN";
+  role: InternalAccountRole;
   temporaryPassword: string;
 };
 
@@ -29,7 +30,7 @@ export default function AddInternalAccount() {
   const [form, setForm] = useState({
     fullName: "",
     email: "",
-    role: "DOSEN" as "ADMIN" | "DOSEN",
+    role: "DOSEN" as InternalAccountRole,
   });
 
   useEffect(() => {
@@ -247,7 +248,7 @@ export default function AddInternalAccount() {
                       onChange={(next) =>
                         setForm((current) => ({
                           ...current,
-                          role: next as "ADMIN" | "DOSEN",
+                          role: next as InternalAccountRole,
                         }))
                       }
                       options={[
@@ -255,6 +256,12 @@ export default function AddInternalAccount() {
                           value: "DOSEN",
                           label: copy.internalAccountRoleDosen,
                           description: copy.internalAccountRoleDosenHint,
+                        },
+                        {
+                          value: "RESEARCH_ASSOCIATE",
+                          label: copy.internalAccountRoleResearchAssociate,
+                          description:
+                            copy.internalAccountRoleResearchAssociateHint,
                         },
                         {
                           value: "ADMIN",
@@ -271,7 +278,9 @@ export default function AddInternalAccount() {
                     >
                       {form.role === "ADMIN"
                         ? copy.internalAccountRoleAdminHint
-                        : copy.internalAccountRoleDosenHint}
+                        : form.role === "RESEARCH_ASSOCIATE"
+                          ? copy.internalAccountRoleResearchAssociateHint
+                          : copy.internalAccountRoleDosenHint}
                     </p>
                   </Field>
 

@@ -2,6 +2,7 @@ import { Collection, Filter, ObjectId } from "mongodb";
 import { getDatabase } from "../../config/database.js";
 import { SECURITY_LIMITS } from "../../config/security.js";
 import { getDosenCollection } from "../dosen/dosen.repository.js";
+import { INTERNAL_ROLES, meetingAccessFilter } from "./user.access.js";
 import type {
   User,
   UserDirectoryEntry,
@@ -77,7 +78,7 @@ export async function renameInternalAccount(
 }> {
   const now = new Date();
   const user = await getUsersCollection().findOneAndUpdate(
-    { _id: userId, role: { $in: ["ADMIN", "DOSEN"] } },
+    { _id: userId, role: { $in: [...INTERNAL_ROLES] } },
     { $set: { displayName: fullName.trim(), updatedAt: now } },
     { returnDocument: "after" },
   );
@@ -117,6 +118,7 @@ export async function findUsersByIds(
           role: 1,
           isActive: 1,
           permissions: 1,
+          researchAssociate: 1,
         },
       },
     )
@@ -130,10 +132,7 @@ export async function findActiveUsersDirectory(): Promise<
 > {
   const users = await getUsersCollection()
     .find(
-      {
-        isActive: true,
-        role: { $in: ["ADMIN", "DOSEN"] },
-      },
+      { isActive: true, ...meetingAccessFilter() },
       {
         projection: {
           displayName: 1,
@@ -141,6 +140,7 @@ export async function findActiveUsersDirectory(): Promise<
           role: 1,
           isActive: 1,
           permissions: 1,
+          researchAssociate: 1,
         },
       },
     )
@@ -165,6 +165,8 @@ export async function findReminderContactsByIds(
           email: 1,
           role: 1,
           isActive: 1,
+          permissions: 1,
+          researchAssociate: 1,
         },
       },
     )
@@ -178,16 +180,15 @@ export async function findActiveInternalEmailContacts(): Promise<
 > {
   const users = await getUsersCollection()
     .find(
-      {
-        isActive: true,
-        role: { $in: ["ADMIN", "DOSEN"] },
-      },
+      { isActive: true, ...meetingAccessFilter() },
       {
         projection: {
           displayName: 1,
           email: 1,
           role: 1,
           isActive: 1,
+          permissions: 1,
+          researchAssociate: 1,
         },
       },
     )
@@ -222,12 +223,29 @@ async function withDosenNames<
   const profilesByUserId = new Map(
     profiles.map((profile) => [profile.userId.toString(), profile]),
   );
+  // Alumni with the Research Associate add-on usually have no displayName;
+  // their alumni profile holds the name shown in meetings.
+  const alumni = await getDatabase()
+    .collection<{ userId: ObjectId; fullName?: string }>("alumni")
+    .find(
+      { userId: { $in: userIds }, fullName: { $exists: true } },
+      { projection: { userId: 1, fullName: 1 } },
+    )
+    .toArray();
+  const alumniNames = new Map(
+    alumni.map((profile) => [profile.userId.toString(), profile.fullName]),
+  );
 
   return users.map((user) => {
-    const profile = user._id ? profilesByUserId.get(user._id.toString()) : null;
+    const key = user._id?.toString();
+    const profile = key ? profilesByUserId.get(key) : null;
     return {
       ...user,
-      displayName: user.displayName?.trim() || profile?.fullName,
+      displayName:
+        user.displayName?.trim() ||
+        profile?.fullName ||
+        (key ? alumniNames.get(key)?.trim() : undefined) ||
+        undefined,
       ...(profile?.nip ? { nip: profile.nip } : {}),
       ...(profile?.nidn ? { nidn: profile.nidn } : {}),
     };

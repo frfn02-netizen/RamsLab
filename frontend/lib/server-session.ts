@@ -1,19 +1,21 @@
 import { cookies } from "next/headers";
+import { canAccessMeetingsWorkspace } from "@/lib/authz";
+import type { UserRole } from "@/types/auth";
 
 const AUTH_COOKIE_NAME = "rams_access_token";
 const LOCAL_API_URL = "http://localhost:5000/api";
-const INTERNAL_ROLES = new Set(["ADMIN", "DOSEN"]);
 const SESSION_TIMEOUT_MS = 5000;
 
 type MeResponse = {
   success?: boolean;
   user?: {
     role?: string;
+    permissions?: string[];
   };
 };
 
 export type MeetingsSession =
-  | { status: "internal"; role: "ADMIN" | "DOSEN" }
+  | { status: "internal"; role: UserRole }
   | { status: "unauthenticated" }
   | { status: "forbidden"; role: string | undefined };
 
@@ -50,9 +52,11 @@ export async function getMeetingsSession(): Promise<MeetingsSession> {
     }
 
     const body = (await response.json()) as MeResponse;
-    const role = body.user?.role;
-    if (role && INTERNAL_ROLES.has(role)) {
-      return { status: "internal", role: role as "ADMIN" | "DOSEN" };
+    const role = body.user?.role as UserRole | undefined;
+    // The API returns effective permissions, so this covers DOSEN,
+    // RESEARCH_ASSOCIATE and alumni with the Research Associate add-on.
+    if (role && canAccessMeetingsWorkspace(role, body.user?.permissions ?? [])) {
+      return { status: "internal", role };
     }
     return { status: "forbidden", role };
   } catch {

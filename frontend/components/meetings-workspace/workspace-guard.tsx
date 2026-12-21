@@ -20,17 +20,24 @@ export default function MeetingsWorkspaceGuard({
   const copy = meetingCopy();
   const router = useRouter();
   const pathname = usePathname();
-  const canAccessWorkspace = canAccessMeetingsWorkspace(user?.role);
+  const canAccessWorkspace = canAccessMeetingsWorkspace(
+    user?.role,
+    user?.permissions ?? [],
+  );
 
   useEffect(() => {
     if (status === "unauthenticated") {
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     } else if (status === "authenticated" && user?.mustChangePassword) {
       router.replace("/change-password");
-    } else if (status === "authenticated" && user?.role === "ALUMNI") {
+    } else if (
+      status === "authenticated" &&
+      user?.role === "ALUMNI" &&
+      !canAccessWorkspace
+    ) {
       router.replace(defaultAuthenticatedDestination(user));
     }
-  }, [pathname, router, status, user]);
+  }, [canAccessWorkspace, pathname, router, status, user]);
 
   if (status === "loading" || !user || user.mustChangePassword) {
     return (

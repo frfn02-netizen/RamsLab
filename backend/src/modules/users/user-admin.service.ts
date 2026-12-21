@@ -20,6 +20,7 @@ import {
   type AccountGuardViolation,
 } from "./user-admin.policy.js";
 import type { User, UserRole } from "./user.types.js";
+import { isAlumniResearchAssociate } from "./user.access.js";
 
 export type LinkedProfile = "DOSEN" | "ALUMNI" | null;
 
@@ -29,6 +30,8 @@ export interface AdminUserView {
   displayName: string;
   role: UserRole;
   isActive: boolean;
+  /** Alumni account with the Research Associate add-on (meetings access). */
+  researchAssociate: boolean;
   mustChangePassword: boolean;
   lastLoginAt: string | null;
   createdAt: string | null;
@@ -98,6 +101,7 @@ function toView(
       user.email,
     role: user.role,
     isActive: user.isActive === true,
+    researchAssociate: isAlumniResearchAssociate(user),
     mustChangePassword: user.mustChangePassword === true,
     lastLoginAt: user.lastLoginAt ? new Date(user.lastLoginAt).toISOString() : null,
     createdAt: user.createdAt ? new Date(user.createdAt).toISOString() : null,
@@ -150,9 +154,19 @@ export async function listUsersForAdmin(
   actorId: string,
 ) {
   const users = getUsersCollection();
-  const filter: Filter<User> = {};
-  if (query.role) filter.role = query.role;
-  if (query.status) filter.isActive = query.status === "active";
+  const conditions: Filter<User>[] = [];
+  if (query.role === "RESEARCH_ASSOCIATE") {
+    // Research Associates are the role itself plus alumni with the add-on.
+    conditions.push({
+      $or: [
+        { role: "RESEARCH_ASSOCIATE" },
+        { role: "ALUMNI", researchAssociate: true },
+      ],
+    });
+  } else if (query.role) {
+    conditions.push({ role: query.role });
+  }
+  if (query.status) conditions.push({ isActive: query.status === "active" });
 
   const search = query.search.trim();
   if (search) {
@@ -170,12 +184,15 @@ export async function listUsersForAdmin(
     const profileUserIds = [...dosen, ...alumni]
       .map((profile) => profile.userId)
       .filter((value): value is ObjectId => value instanceof ObjectId);
-    filter.$or = [
-      { email: pattern },
-      { displayName: pattern },
-      ...(profileUserIds.length ? [{ _id: { $in: profileUserIds } }] : []),
-    ];
+    conditions.push({
+      $or: [
+        { email: pattern },
+        { displayName: pattern },
+        ...(profileUserIds.length ? [{ _id: { $in: profileUserIds } }] : []),
+      ],
+    });
   }
+  const filter: Filter<User> = conditions.length ? { $and: conditions } : {};
 
   const [total, page] = await Promise.all([
     users.countDocuments(filter),
@@ -266,6 +283,13 @@ export async function updateUserAccess(
   if (input.isActive !== undefined && input.isActive !== target.isActive) {
     set.isActive = input.isActive;
   }
+  const currentlyResearchAssociate = user.researchAssociate === true;
+  if (
+    input.researchAssociate !== undefined &&
+    input.researchAssociate !== currentlyResearchAssociate
+  ) {
+    set.researchAssociate = input.researchAssociate;
+  }
 
   const profiles = await profilesFor([id]);
   if (Object.keys(set).length === 0) return toView(user, actorId, profiles);
@@ -273,7 +297,12 @@ export async function updateUserAccess(
   // Match the state the guards were evaluated against, so two admins editing
   // the same account at once cannot both pass a last-admin check.
   const updated = await getUsersCollection().findOneAndUpdate(
-    { _id: id, role: user.role, isActive: user.isActive },
+    {
+      _id: id,
+      role: user.role,
+      isActive: user.isActive,
+      researchAssociate: currentlyResearchAssociate ? true : { $ne: true },
+    },
     { $set: { ...set, updatedAt: new Date() }, $inc: { tokenVersion: 1 } },
     { returnDocument: "after", projection: { passwordHash: 0 } },
   );
@@ -296,6 +325,16 @@ export async function updateUserAccess(
       targetUserId: id,
       targetEmail: user.email,
       details: { from: user.role, to: set.role },
+      ip,
+    });
+  }
+  if (set.researchAssociate !== undefined) {
+    await recordAuthAudit({
+      action: "ADMIN_USER_RESEARCH_ASSOCIATE_CHANGED",
+      actorUserId: actorObjectId,
+      targetUserId: id,
+      targetEmail: user.email,
+      details: { researchAssociate: set.researchAssociate },
       ip,
     });
   }

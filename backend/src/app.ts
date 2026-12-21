@@ -38,6 +38,10 @@ import {
 import { createRateLimiter } from "./middlewares/rate-limit.middleware.js";
 import { verifyStateChangingOrigin } from "./middlewares/request-security.middleware.js";
 import { findUserById } from "./modules/users/user.repository.js";
+import {
+  effectivePermissions,
+  isAlumniResearchAssociate,
+} from "./modules/users/user.access.js";
 import { findDosenByUserId } from "./modules/dosen/dosen.repository.js";
 import { getMailjetConfigurationDiagnostics } from "./lib/mailjet.js";
 import {
@@ -179,9 +183,10 @@ app.get("/api/auth/me", authenticate, async (req, res) => {
             dosenProfile?.fullName?.trim() ||
             account?.displayName?.trim() ||
             undefined,
-          permissions: Array.isArray(account?.permissions)
-            ? account.permissions
-            : [],
+          permissions: account ? effectivePermissions(account) : [],
+          researchAssociate: account
+            ? isAlumniResearchAssociate(account)
+            : false,
         }
       : undefined,
   });

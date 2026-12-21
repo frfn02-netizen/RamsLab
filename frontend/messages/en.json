@@ -615,6 +615,8 @@
     "internalAccountCloseLabel": "Close dialog",
     "internalAccountRoleAdminHint": "Full management access, including internal accounts, publishing, and meetings.",
     "internalAccountRoleDosenHint": "Schedules and manages meetings. No account or profile administration.",
+    "internalAccountRoleResearchAssociate": "Research Associate (RESEARCH_ASSOCIATE)",
+    "internalAccountRoleResearchAssociateHint": "Uses the meetings workspace only. No dashboard or content editing.",
     "internalAccountNoticeTitle": "No invitation email",
     "internalAccountNoticeBody": "Mailjet is reserved for meeting reminders. A one-time temporary password appears after creation; share it directly through a secure channel.",
     "internalAccountReceiptEyebrow": "ONE-TIME CREDENTIALS",

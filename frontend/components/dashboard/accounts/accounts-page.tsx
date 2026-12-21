@@ -22,7 +22,7 @@ import {
 } from "@/lib/api/accounts";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import type { AdminAccount, AdminAccountList } from "@/types/accounts";
-import type { UserRole } from "@/types/auth";
+import type { InternalAccountRole, UserRole } from "@/types/auth";
 import AccountDialog from "./account-dialog";
 import DeleteAccountDialog from "./delete-account-dialog";
 
@@ -31,8 +31,24 @@ const PAGE_SIZE = 20;
 const ROLE_LABELS: Record<UserRole, string> = {
   ADMIN: "Admin",
   DOSEN: "Dosen",
+  RESEARCH_ASSOCIATE: "Research Associate",
   ALUMNI: "Alumni",
 };
+
+const ROLE_WITH_ARTICLE: Record<InternalAccountRole, string> = {
+  ADMIN: "an admin",
+  DOSEN: "a dosen",
+  RESEARCH_ASSOCIATE: "a Research Associate",
+};
+
+const ROLE_OPTIONS: { value: InternalAccountRole; label: string }[] = [
+  { value: "ADMIN", label: "Admin" },
+  { value: "DOSEN", label: "Dosen" },
+  { value: "RESEARCH_ASSOCIATE", label: "Research Associate" },
+];
+
+const COLUMNS =
+  "xl:grid-cols-[minmax(0,2fr)_11rem_8rem_7.5rem_minmax(14rem,1.4fr)]";
 
 const PROFILE_LABELS = { DOSEN: "Lecturer profile", ALUMNI: "Alumni profile" };
 
@@ -43,8 +59,9 @@ const lastSignInFormat = new Intl.DateTimeFormat("en-GB", {
 });
 
 type PendingAction =
-  | { kind: "role"; account: AdminAccount; role: "ADMIN" | "DOSEN" }
+  | { kind: "role"; account: AdminAccount; role: InternalAccountRole }
   | { kind: "status"; account: AdminAccount; isActive: boolean }
+  | { kind: "researchAssociate"; account: AdminAccount; enabled: boolean }
   | { kind: "delete"; account: AdminAccount };
 
 function lastSignIn(value: string | null) {
@@ -135,15 +152,22 @@ export default function AccountsPage() {
         pending.account.id,
         pending.kind === "role"
           ? { role: pending.role }
-          : { isActive: pending.isActive },
+          : pending.kind === "researchAssociate"
+            ? { researchAssociate: pending.enabled }
+            : { isActive: pending.isActive },
       );
       replaceAccount(updated);
+      const name = updated.displayName;
       success(
         pending.kind === "role"
-          ? `${updated.displayName} is now ${updated.role === "ADMIN" ? "an admin" : "a dosen"}.`
-          : updated.isActive
-            ? `${updated.displayName} can sign in again.`
-            : `${updated.displayName} can no longer sign in.`,
+          ? `${name} is now ${ROLE_WITH_ARTICLE[pending.role]}.`
+          : pending.kind === "researchAssociate"
+            ? updated.researchAssociate
+              ? `${name} can now use the meetings workspace.`
+              : `${name} is back to alumni only.`
+            : updated.isActive
+              ? `${name} can sign in again.`
+              : `${name} can no longer sign in.`,
       );
       setPending(null);
     } catch (reason) {
@@ -188,7 +212,7 @@ export default function AccountsPage() {
           description="Every login on the platform. Changing a role or disabling sign-in ends that person's current session right away."
         />
 
-        <Card className="grid gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_11rem_11rem] sm:items-end">
+        <Card className="grid gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_13rem_11rem] sm:items-end">
           <div className="min-w-0">
             <label
               htmlFor={searchId}
@@ -228,6 +252,11 @@ export default function AccountsPage() {
                 { value: "", label: "All roles" },
                 { value: "ADMIN", label: "Admin" },
                 { value: "DOSEN", label: "Dosen" },
+                {
+                  value: "RESEARCH_ASSOCIATE",
+                  label: "Research Associate",
+                  description: "Includes alumni with meetings access",
+                },
                 { value: "ALUMNI", label: "Alumni" },
               ]}
             />
@@ -282,7 +311,7 @@ export default function AccountsPage() {
               {loading && <p role="status">Updating…</p>}
             </div>
             <div
-              className="hidden grid-cols-[minmax(0,2fr)_9rem_8rem_7.5rem_minmax(14rem,1.4fr)] gap-4 border-b border-black/8 bg-[var(--rams-gray-light)] px-5 py-3 text-xs font-semibold text-[var(--rams-charcoal)] xl:grid"
+              className={`hidden gap-4 border-b ${COLUMNS} border-black/8 bg-[var(--rams-gray-light)] px-5 py-3 text-xs font-semibold text-[var(--rams-charcoal)] xl:grid`}
               aria-hidden="true"
             >
               <span>Account</span>
@@ -299,6 +328,13 @@ export default function AccountsPage() {
                   disabled={working}
                   onRoleChange={(nextRole) =>
                     setPending({ kind: "role", account, role: nextRole })
+                  }
+                  onToggleResearchAssociate={() =>
+                    setPending({
+                      kind: "researchAssociate",
+                      account,
+                      enabled: !account.researchAssociate,
+                    })
                   }
                   onToggleActive={() =>
                     setPending({
@@ -328,19 +364,22 @@ function AccountRow({
   account,
   disabled,
   onRoleChange,
+  onToggleResearchAssociate,
   onToggleActive,
   onDelete,
 }: {
   account: AdminAccount;
   disabled: boolean;
-  onRoleChange: (role: "ADMIN" | "DOSEN") => void;
+  onRoleChange: (role: InternalAccountRole) => void;
+  onToggleResearchAssociate: () => void;
   onToggleActive: () => void;
   onDelete: () => void;
 }) {
   const roleEditable = !account.isSelf && account.role !== "ALUMNI";
+  const isAlumni = account.role === "ALUMNI";
 
   return (
-    <li className="grid gap-3 px-5 py-4 xl:grid-cols-[minmax(0,2fr)_9rem_8rem_7.5rem_minmax(14rem,1.4fr)] xl:items-center xl:gap-4">
+    <li className={`grid gap-3 px-5 py-4 ${COLUMNS} xl:items-center xl:gap-4`}>
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-2 font-semibold text-[var(--rams-charcoal)]">
           <span className="break-words">{account.displayName}</span>
@@ -363,22 +402,26 @@ function AccountRow({
         {roleEditable ? (
           <CustomSelect
             ariaLabel={`Role for ${account.displayName}`}
-            className="w-full max-w-[9rem]"
+            className="w-full max-w-[11rem]"
             triggerClassName="min-h-11"
             disabled={disabled}
             value={account.role}
             onChange={(next) => {
-              if (next !== account.role) onRoleChange(next as "ADMIN" | "DOSEN");
+              if (next !== account.role) {
+                onRoleChange(next as InternalAccountRole);
+              }
             }}
-            options={[
-              { value: "ADMIN", label: "Admin" },
-              { value: "DOSEN", label: "Dosen" },
-            ]}
+            options={ROLE_OPTIONS}
           />
         ) : (
-          <Badge tone={account.role === "ADMIN" ? "red" : "neutral"}>
-            {ROLE_LABELS[account.role]}
-          </Badge>
+          <span className="flex flex-wrap gap-1.5">
+            <Badge tone={account.role === "ADMIN" ? "red" : "neutral"}>
+              {ROLE_LABELS[account.role]}
+            </Badge>
+            {isAlumni && account.researchAssociate && (
+              <Badge tone="green">Research Associate</Badge>
+            )}
+          </span>
         )}
       </div>
 
@@ -404,6 +447,17 @@ function AccountRow({
         </p>
       ) : (
         <div className="flex flex-wrap gap-2 xl:justify-end">
+          {isAlumni && (
+            <Button
+              variant="secondary"
+              disabled={disabled}
+              onClick={onToggleResearchAssociate}
+            >
+              {account.researchAssociate
+                ? "Remove meetings access"
+                : "Add Research Associate"}
+            </Button>
+          )}
           <Button variant="secondary" disabled={disabled} onClick={onToggleActive}>
             {account.isActive ? "Disable sign-in" : "Enable sign-in"}
           </Button>
@@ -439,13 +493,27 @@ function ConfirmAccessDialog({
   let body: string;
   let confirmLabel: string;
   if (action.kind === "role") {
-    const label = ROLE_LABELS[action.role].toLowerCase();
-    title = `Make ${name} ${label === "admin" ? "an admin" : "a dosen"}?`;
+    title = `Make ${name} ${ROLE_WITH_ARTICLE[action.role]}?`;
     body =
       action.role === "ADMIN"
         ? `Admins manage every part of this dashboard, including other accounts. ${name} is signed out now and signs in again with the new role.`
-        : `${name} loses access to this dashboard and keeps the meetings workspace. They are signed out now and sign in again with the new role.`;
-    confirmLabel = action.role === "ADMIN" ? "Make admin" : "Make dosen";
+        : action.role === "RESEARCH_ASSOCIATE"
+          ? `Research Associates use the meetings workspace only: no dashboard, no lecturer profile, no content editing. ${name} is signed out now and signs in again with the new role.`
+          : `${name} loses access to this dashboard and keeps the meetings workspace. They are signed out now and sign in again with the new role.`;
+    confirmLabel =
+      action.role === "RESEARCH_ASSOCIATE"
+        ? "Make Research Associate"
+        : `Make ${ROLE_LABELS[action.role].toLowerCase()}`;
+  } else if (action.kind === "researchAssociate") {
+    if (action.enabled) {
+      title = `Make ${name} a Research Associate?`;
+      body = `${name} stays an alumni, keeps their alumni profile, and can also open the meetings workspace with the same login. They are signed out now and sign in again to see it.`;
+      confirmLabel = "Add Research Associate";
+    } else {
+      title = `Remove meetings access for ${name}?`;
+      body = `${name} goes back to a plain alumni account: the alumni profile stays, the meetings workspace closes. They are signed out now. Meetings they are part of keep their name.`;
+      confirmLabel = "Remove meetings access";
+    }
   } else if (action.isActive) {
     title = `Enable sign-in for ${name}?`;
     body = `${account.email} can sign in again with their current password.`;
@@ -467,7 +535,12 @@ function ConfirmAccessDialog({
             Cancel
           </Button>
           <Button
-            variant={action.kind === "status" && !action.isActive ? "danger" : "primary"}
+            variant={
+              (action.kind === "status" && !action.isActive) ||
+              (action.kind === "researchAssociate" && !action.enabled)
+                ? "danger"
+                : "primary"
+            }
             disabled={working}
             onClick={onConfirm}
           >

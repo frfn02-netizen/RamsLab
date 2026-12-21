@@ -154,6 +154,12 @@ beforeEach(() => {
     { id: "user-3", email: "third@example.com", role: "DOSEN" },
     { id: "user-4", email: "fourth@example.com", role: "ADMIN" },
     { id: "user-5", email: "alumni@example.com", role: "ALUMNI" },
+    {
+      id: "user-6",
+      email: "associate@example.com",
+      role: "ALUMNI",
+      researchAssociate: true,
+    },
   ]);
   state.checkMeetingConflicts.mockResolvedValue([]);
   state.getMeeting.mockResolvedValue(makeMeeting());
@@ -163,7 +169,7 @@ beforeEach(() => {
 });
 
 describe("workspace create meeting page", () => {
-  it("excludes alumni from PIC and participant selectors", async () => {
+  it("excludes plain alumni but lists Research Associate alumni in selectors", async () => {
     render(
       await MeetingsNewPage({
         searchParams: Promise.resolve({ date: "2031-03-04" }),
@@ -182,12 +188,22 @@ describe("workspace create meeting page", () => {
         name: "Primary PIC: other@example.com",
       }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", {
+        name: "Primary PIC: associate@example.com",
+      }),
+    ).toBeInTheDocument();
     openParticipants();
     expect(
       screen.queryByRole("checkbox", {
         name: "Participant: alumni@example.com",
       }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", {
+        name: "Participant: associate@example.com",
+      }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("checkbox", {
         name: "Participant: other@example.com",

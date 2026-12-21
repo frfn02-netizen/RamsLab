@@ -53,6 +53,7 @@ function formatRole(role: string | undefined) {
   if (!role) return "RAMS workspace";
   if (role === "ADMIN") return "Administrator workspace";
   if (role === "DOSEN") return "Lecturer workspace";
+  if (role === "RESEARCH_ASSOCIATE") return "Research Associate workspace";
   return `${role.toLowerCase()} workspace`;
 }
 

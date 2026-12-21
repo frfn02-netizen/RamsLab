@@ -107,10 +107,7 @@ export async function ensureTestUsers() {
   ]);
 }
 
-export function signTestToken(
-  userId: string,
-  role: "ADMIN" | "DOSEN" | "ALUMNI",
-) {
+export function signTestToken(userId: string, role: User["role"]) {
   const secret = process.env.JWT_SECRET;
   if (!secret) throw new Error("JWT_SECRET is required for tests");
   return jwt.sign({ userId, role, tokenVersion: 0 }, secret, {

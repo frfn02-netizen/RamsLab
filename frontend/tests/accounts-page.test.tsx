@@ -30,6 +30,7 @@ function account(overrides: Partial<AdminAccount>): AdminAccount {
     displayName: "Danu",
     role: "DOSEN",
     isActive: true,
+    researchAssociate: false,
     mustChangePassword: false,
     lastLoginAt: null,
     createdAt: null,
@@ -224,5 +225,75 @@ describe("accounts page", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(api.updateAdminAccount).not.toHaveBeenCalled();
+  });
+  it("offers Research Associate as a role and confirms it", async () => {
+    api.updateAdminAccount.mockResolvedValue({ ...danu, role: "RESEARCH_ASSOCIATE" });
+    render(<AccountsPage />);
+
+    const trigger = within(await rowFor("Danu")).getByRole("combobox", {
+      name: "Role for Danu",
+    });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Make Danu a Research Associate?",
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Make Research Associate" }),
+    );
+    await waitFor(() =>
+      expect(api.updateAdminAccount).toHaveBeenCalledWith("u1", {
+        role: "RESEARCH_ASSOCIATE",
+      }),
+    );
+    expect(api.success).toHaveBeenCalledWith("Danu is now a Research Associate.");
+  });
+
+  it("adds and shows the Research Associate add-on on alumni rows only", async () => {
+    const sari = account({ id: "a1", displayName: "Sari", role: "ALUMNI" });
+    const rina = account({
+      id: "a2",
+      displayName: "Rina",
+      role: "ALUMNI",
+      researchAssociate: true,
+    });
+    api.getAdminAccounts.mockResolvedValue(listOf([self, danu, sari, rina]));
+    api.updateAdminAccount.mockResolvedValue({ ...sari, researchAssociate: true });
+    render(<AccountsPage />);
+
+    const rinaRow = await rowFor("Rina");
+    expect(within(rinaRow).getByText("Alumni")).toBeTruthy();
+    expect(within(rinaRow).getByText("Research Associate")).toBeTruthy();
+    expect(
+      within(rinaRow).getByRole("button", { name: "Remove meetings access" }),
+    ).toBeTruthy();
+    expect(
+      within(await rowFor("Danu")).queryByRole("button", {
+        name: "Add Research Associate",
+      }),
+    ).toBeNull();
+
+    fireEvent.click(
+      within(await rowFor("Sari")).getByRole("button", {
+        name: "Add Research Associate",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Make Sari a Research Associate?",
+    });
+    expect(api.updateAdminAccount).not.toHaveBeenCalled();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Add Research Associate" }),
+    );
+    await waitFor(() =>
+      expect(api.updateAdminAccount).toHaveBeenCalledWith("a1", {
+        researchAssociate: true,
+      }),
+    );
+    expect(api.success).toHaveBeenCalledWith(
+      "Sari can now use the meetings workspace.",
+    );
   });
 });

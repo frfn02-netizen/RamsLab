@@ -96,6 +96,49 @@ describe("RAMS access policy", () => {
     expect(canCreateMeetings("ALUMNI")).toBe(false);
   });
 
+  it("gives the Research Associate role the meetings workspace only", () => {
+    const ra = account("RESEARCH_ASSOCIATE");
+    expect(canAccessMeetingsWorkspace("RESEARCH_ASSOCIATE")).toBe(true);
+    expect(canCreateMeetings("RESEARCH_ASSOCIATE")).toBe(true);
+    expect(canAccessAuthenticatedPath("RESEARCH_ASSOCIATE", "/meetings/new")).toBe(
+      true,
+    );
+    expect(canAccessDashboardPath("RESEARCH_ASSOCIATE", "/dashboard")).toBe(false);
+    expect(
+      canAccessDashboardPath("RESEARCH_ASSOCIATE", "/dashboard/content/homepage"),
+    ).toBe(false);
+    expect(hasPermission("RESEARCH_ASSOCIATE", PERMISSIONS.DASHBOARD_READ)).toBe(
+      false,
+    );
+    expect(defaultAuthenticatedDestination(ra)).toBe("/meetings");
+    expect(authorizedLoginDestination(ra, "/dashboard/accounts")).toBe("/meetings");
+  });
+
+  it("opens meetings to alumni with the Research Associate add-on", () => {
+    const granted = [
+      PERMISSIONS.MEETINGS_ACCESS,
+      PERMISSIONS.MEETINGS_READ,
+      PERMISSIONS.MEETINGS_CREATE,
+      PERMISSIONS.MEETINGS_MANAGE_OWN,
+      PERMISSIONS.MEETINGS_DIRECTORY_READ,
+    ];
+    const alumniRa = account("ALUMNI", false, granted);
+    expect(canAccessMeetingsWorkspace("ALUMNI", granted)).toBe(true);
+    expect(canCreateMeetings("ALUMNI", granted)).toBe(true);
+    expect(canAccessAuthenticatedPath("ALUMNI", "/meetings", granted)).toBe(true);
+    // The alumni portal stays reachable, the staff dashboard does not.
+    expect(
+      canAccessAuthenticatedPath("ALUMNI", "/dashboard/alumni/profile", granted),
+    ).toBe(true);
+    expect(canAccessDashboardPath("ALUMNI", "/dashboard", granted)).toBe(false);
+    expect(defaultAuthenticatedDestination(alumniRa)).toBe("/meetings");
+    expect(authorizedLoginDestination(alumniRa, "/dashboard/alumni/profile")).toBe(
+      "/dashboard/alumni/profile",
+    );
+    // Without the add-on nothing changes.
+    expect(canAccessMeetingsWorkspace("ALUMNI", [])).toBe(false);
+  });
+
   it("allows only authorized meeting destinations after login", () => {
     expect(
       authorizedLoginDestination(account("ADMIN"), "/meetings/calendar"),
@@ -112,5 +155,21 @@ describe("RAMS access policy", () => {
     expect(
       authorizedLoginDestination(account("DOSEN", true), "/meetings"),
     ).toBe("/change-password");
+  });
+});
+
+describe("meetings workspace navigation for alumni Research Associates", () => {
+  it("adds a link back to the alumni profile", async () => {
+    const { visibleMeetingsNavItems } = await import(
+      "@/components/meetings-workspace/workspace-nav"
+    );
+    const granted = [PERMISSIONS.MEETINGS_ACCESS];
+    expect(
+      visibleMeetingsNavItems("ALUMNI", granted).map((item) => item.href),
+    ).toEqual(["/meetings", "/dashboard/alumni/profile"]);
+    expect(
+      visibleMeetingsNavItems("RESEARCH_ASSOCIATE").map((item) => item.href),
+    ).toEqual(["/meetings"]);
+    expect(visibleMeetingsNavItems("ALUMNI")).toEqual([]);
   });
 });

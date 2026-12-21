@@ -3,6 +3,10 @@ import type { NextFunction, Request, Response } from "express";
 import { verifyAccessToken } from "../modules/auth/auth.utils.js";
 import { findUserById } from "../modules/users/user.repository.js";
 import { USER_ROLES } from "../modules/users/user.types.js";
+import {
+  effectivePermissions,
+  isAlumniResearchAssociate,
+} from "../modules/users/user.access.js";
 import { ObjectId } from "mongodb";
 import { AUTH_COOKIE_NAME } from "../config/security.js";
 
@@ -87,7 +91,8 @@ export async function authenticate(
       userId: user._id!.toString(),
       role: user.role,
       tokenVersion: user.tokenVersion ?? 0,
-      permissions: Array.isArray(user.permissions) ? user.permissions : [],
+      permissions: effectivePermissions(user),
+      researchAssociate: isAlumniResearchAssociate(user),
     };
 
     return next();
@@ -121,7 +126,8 @@ export async function optionallyAuthenticate(
         userId: user._id!.toString(),
         role: user.role,
         tokenVersion: user.tokenVersion ?? 0,
-        permissions: Array.isArray(user.permissions) ? user.permissions : [],
+        permissions: effectivePermissions(user),
+        researchAssociate: isAlumniResearchAssociate(user),
       };
     }
   } catch {

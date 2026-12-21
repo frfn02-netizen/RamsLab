@@ -1,5 +1,9 @@
 import bcrypt from "bcrypt";
 import { ObjectId } from "mongodb";
+import {
+  effectivePermissions,
+  isAlumniResearchAssociate,
+} from "../users/user.access.js";
 
 import {
   deleteUser,
@@ -73,7 +77,8 @@ export async function login(input: LoginInput) {
       email: user.email,
       displayName: user.displayName,
       role: user.role,
-      permissions: Array.isArray(user.permissions) ? user.permissions : [],
+      permissions: effectivePermissions(user),
+      researchAssociate: isAlumniResearchAssociate(user),
       mustChangePassword: user.mustChangePassword ?? false,
     },
   };

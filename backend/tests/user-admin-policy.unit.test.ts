@@ -148,3 +148,51 @@ describe("adminUserUpdateSchema", () => {
     );
   });
 });
+
+describe("Research Associate access", () => {
+  it("grants meetings to the role and to alumni with the add-on only", async () => {
+    const { hasMeetingAccess, effectivePermissions } = await import(
+      "../src/modules/users/user.access.js"
+    );
+    expect(hasMeetingAccess({ role: "RESEARCH_ASSOCIATE" })).toBe(true);
+    expect(hasMeetingAccess({ role: "ALUMNI", researchAssociate: true })).toBe(true);
+    expect(hasMeetingAccess({ role: "ALUMNI" })).toBe(false);
+    expect(
+      effectivePermissions({ role: "ALUMNI", researchAssociate: true }),
+    ).toContain("meetings.create");
+    expect(
+      effectivePermissions({ role: "DOSEN", researchAssociate: true }),
+    ).toEqual([]);
+  });
+
+  it("sends reminders to Research Associates but not to plain alumni", async () => {
+    const { filterEligibleReminderRecipients } = await import(
+      "../src/modules/meeting-reminders/meeting-reminder.recipients.js"
+    );
+    const make = (role: "ALUMNI" | "RESEARCH_ASSOCIATE", researchAssociate?: boolean) => ({
+      _id: new ObjectId(),
+      email: `${role.toLowerCase()}${researchAssociate ? ".ra" : ""}@test.local`,
+      role,
+      isActive: true,
+      researchAssociate,
+    });
+    const recipients = filterEligibleReminderRecipients([
+      make("RESEARCH_ASSOCIATE"),
+      make("ALUMNI", true),
+      make("ALUMNI"),
+    ]);
+    expect(recipients.map((recipient) => recipient.email).sort()).toEqual([
+      "alumni.ra@test.local",
+      "research_associate@test.local",
+    ]);
+  });
+
+  it("blocks the add-on on non-alumni accounts", () => {
+    const dosen = { id: OTHER, role: "DOSEN" as const, isActive: true };
+    expect(
+      checkAccountUpdate(ACTOR, dosen, { researchAssociate: true }, 1)?.code,
+    ).toBe("ALUMNI_ONLY_ADDON");
+    const alumni = { id: OTHER, role: "ALUMNI" as const, isActive: true };
+    expect(checkAccountUpdate(ACTOR, alumni, { researchAssociate: true }, 1)).toBeNull();
+  });
+});

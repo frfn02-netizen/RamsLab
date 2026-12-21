@@ -8,6 +8,7 @@ export type AuthAuditAction =
   | "ADMIN_USER_ROLE_CHANGED"
   | "ADMIN_USER_ACTIVATED"
   | "ADMIN_USER_DEACTIVATED"
+  | "ADMIN_USER_RESEARCH_ASSOCIATE_CHANGED"
   | "ADMIN_USER_DELETED";
 
 export interface AuthAuditLog {

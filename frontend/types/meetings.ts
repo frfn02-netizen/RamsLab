@@ -162,6 +162,8 @@ export interface UserDirectoryEntry {
   displayName?: string;
   email: string;
   role: UserRole;
+  /** Alumni account with the Research Associate add-on. */
+  researchAssociate?: boolean;
   nip?: string;
   nidn?: string;
 }

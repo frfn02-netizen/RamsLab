@@ -387,7 +387,7 @@ export default function MeetingsOverview({
   canCreateOverride?: boolean;
 }) {
   const { user } = useAuth();
-  const canCreate = canCreateOverride ?? canCreateMeetings(user?.role);
+  const canCreate = canCreateOverride ?? canCreateMeetings(user?.role, user?.permissions ?? []);
   const [summary, setSummary] = useState<Summary>(EMPTY_SUMMARY);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

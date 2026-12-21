@@ -15,14 +15,24 @@ export const meetingsNavItems: readonly MeetingsNavItem[] = [
   },
 ];
 
+/** Alumni who are also Research Associates keep a way back to their portal. */
+export const alumniProfileNavItem: MeetingsNavItem = {
+  label: "Alumni profile",
+  href: "/dashboard/alumni/profile",
+  description: "Your alumni portal",
+};
+
 export function visibleMeetingsNavItems(
   role: UserRole | undefined,
+  grantedPermissions: readonly string[] = [],
 ): readonly MeetingsNavItem[] {
-  if (!canAccessMeetingsWorkspace(role)) {
+  if (!canAccessMeetingsWorkspace(role, grantedPermissions)) {
     return [];
   }
 
-  return meetingsNavItems;
+  return role === "ALUMNI"
+    ? [...meetingsNavItems, alumniProfileNavItem]
+    : meetingsNavItems;
 }
 
 function normalizePath(pathname: string) {

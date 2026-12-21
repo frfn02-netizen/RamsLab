@@ -615,6 +615,8 @@
     "internalAccountCloseLabel": "Tutup dialog",
     "internalAccountRoleAdminHint": "Akses pengelolaan penuh, termasuk akun internal, publikasi, dan rapat.",
     "internalAccountRoleDosenHint": "Mengatur dan mengelola rapat. Tanpa administrasi akun atau profil.",
+    "internalAccountRoleResearchAssociate": "Research Associate (RESEARCH_ASSOCIATE)",
+    "internalAccountRoleResearchAssociateHint": "Hanya memakai ruang kerja rapat. Tanpa dashboard atau pengeditan konten.",
     "internalAccountNoticeTitle": "Tanpa email undangan",
     "internalAccountNoticeBody": "Mailjet hanya dipakai untuk pengingat rapat. Kata sandi sementara sekali tampil muncul setelah pembuatan; bagikan langsung melalui saluran aman.",
     "internalAccountReceiptEyebrow": "KREDENSIAL SEKALI TAMPIL",

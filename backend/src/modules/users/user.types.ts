@@ -4,6 +4,8 @@ export const USER_ROLES = {
   ALUMNI: "ALUMNI",
   DOSEN: "DOSEN",
   ADMIN: "ADMIN",
+  /** Meetings workspace only, for staff who are neither lecturers nor admins. */
+  RESEARCH_ASSOCIATE: "RESEARCH_ASSOCIATE",
 } as const;
 
 export type UserRole = (typeof USER_ROLES)[keyof typeof USER_ROLES];
@@ -15,6 +17,7 @@ export interface UserDirectoryEntry {
   role: UserRole;
   isActive: boolean;
   permissions?: string[];
+  researchAssociate?: boolean;
   nip?: string;
   nidn?: string;
 }
@@ -34,6 +37,12 @@ export interface User {
 
   permissions?: string[];
 
+  /**
+   * Research Associate add-on for ALUMNI accounts: the person keeps the alumni
+   * portal and also gets the meetings workspace. Ignored for other roles.
+   */
+  researchAssociate?: boolean;
+
   mustChangePassword?: boolean;
 
   /** Incremented to revoke all previously issued access tokens. */
@@ -52,4 +61,6 @@ export interface UserReminderContact {
   email: string;
   role: UserRole;
   isActive: boolean;
+  permissions?: string[];
+  researchAssociate?: boolean;
 }

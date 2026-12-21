@@ -16,6 +16,7 @@ type LoginUser = {
   role: AuthUser["role"];
   isActive?: boolean;
   permissions?: string[];
+  researchAssociate?: boolean;
   mustChangePassword?: boolean;
 };
 type MeUser = {
@@ -23,6 +24,7 @@ type MeUser = {
   fullName?: string;
   role: AuthUser["role"];
   permissions?: string[];
+  researchAssociate?: boolean;
   mustChangePassword?: boolean;
 };
 type CsrfResponse = { csrfToken: string };
@@ -39,6 +41,8 @@ function normalizeUser(
       role: user.role,
       isActive: fallback?.isActive ?? true,
       permissions: user.permissions ?? fallback?.permissions ?? [],
+      researchAssociate:
+        user.researchAssociate ?? fallback?.researchAssociate ?? false,
       mustChangePassword:
         user.mustChangePassword ?? fallback?.mustChangePassword ?? false,
     };
@@ -50,6 +54,7 @@ function normalizeUser(
     role: user.role,
     isActive: user.isActive ?? true,
     permissions: user.permissions ?? fallback?.permissions ?? [],
+    researchAssociate: user.researchAssociate ?? false,
     mustChangePassword: user.mustChangePassword ?? false,
   };
 }

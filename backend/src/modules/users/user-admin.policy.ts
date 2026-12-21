@@ -9,6 +9,7 @@ export type AccountGuardCode =
   | "SELF_ACTION"
   | "LAST_ADMIN"
   | "ALUMNI_ROLE_LOCKED"
+  | "ALUMNI_ONLY_ADDON"
   | "LINKED_PROFILE"
   | "SOLE_MEETING_PIC";
 
@@ -24,8 +25,9 @@ export interface AccountTarget {
 }
 
 export interface AccountChange {
-  role?: "ADMIN" | "DOSEN";
+  role?: "ADMIN" | "DOSEN" | "RESEARCH_ASSOCIATE";
   isActive?: boolean;
+  researchAssociate?: boolean;
 }
 
 /** `otherActiveAdmins` counts active admins excluding the target account. */
@@ -47,7 +49,15 @@ export function checkAccountUpdate(
   if (roleChanges && target.role === "ALUMNI") {
     return {
       code: "ALUMNI_ROLE_LOCKED",
-      message: "Alumni accounts keep the ALUMNI role",
+      message:
+        "Alumni accounts keep the ALUMNI role. Turn on Research Associate instead",
+    };
+  }
+  if (change.researchAssociate !== undefined && target.role !== "ALUMNI") {
+    return {
+      code: "ALUMNI_ONLY_ADDON",
+      message:
+        "The Research Associate add-on is for alumni accounts. Use the Research Associate role instead",
     };
   }
 
