@@ -26,3 +26,6 @@ const testDatabaseConfig = getTestDatabaseConfig();
 process.env.MONGODB_URI = testDatabaseConfig.mongodbUri;
 process.env.DB_NAME = testDatabaseConfig.dbName;
 process.env.FRONTEND_URL = "http://localhost:3000";
+// Calendar invites change which emails a meeting gets. Tests start with them
+// off whatever the local .env says; a test that needs them turns them on.
+process.env.MEETING_CALENDAR_INVITES_ENABLED = "false";

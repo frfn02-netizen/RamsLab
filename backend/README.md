@@ -101,13 +101,23 @@ How it works:
   cycle (in-process scheduler and `/api/cron/meeting-reminders`) sends anything
   left over and retries failures with the `MEETING_REMINDER_*` retry settings.
 - SEQUENCE only grows per recipient, so calendars never ignore a newer message
-  as stale. The organizer in the `.ics` is the meeting creator.
+  as stale.
+- The `.ics` ORGANIZER is the Mailjet sender address with the creator's name,
+  and the creator is an attendee. With the creator's own address as
+  ORGANIZER, Gmail shows "Unable to load event" on the creator's copy.
+- An online meeting has no LOCATION, so calendars offer no directions; its
+  link is in DESCRIPTION and URL. An offline meeting's LOCATION is the venue
+  text.
 - Ambiguous provider outcomes and expired leases are retried, unlike
   reminders: resending the same UID and SEQUENCE updates the existing event.
 - Meetings that have already ended are left alone. Recurring series are not
   covered yet; they keep the `.ics` attached to their reminder emails.
-- While invites are on, reminders for single meetings no longer attach an
-  `.ics`, so a reminder cannot bring back an event a recipient declined.
+- While invites are on, single meetings get no reminder emails (24 hours,
+  1 hour, 15 minutes before). The invitation sent when the meeting is
+  scheduled is their only email until something visible changes, and the
+  calendar app reminds people before the meeting. Reminders already queued
+  for such a meeting are cancelled on the next cycle. Recurring series still
+  get reminder emails.
 
 ### Agenda access
 

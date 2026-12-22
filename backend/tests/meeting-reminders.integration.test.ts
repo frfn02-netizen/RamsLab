@@ -1,5 +1,6 @@
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -647,5 +648,54 @@ describe("delivery upsert", () => {
       _id: first.delivery._id,
     });
     expect(revived?.status).toBe("pending");
+  });
+});
+
+describe("meeting reminders when calendar invites are on", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("sends no reminder email for a single meeting", async () => {
+    vi.stubEnv("MEETING_CALENDAR_INVITES_ENABLED", "true");
+    const meeting = await insertMeeting();
+    const { adapter, messages } = fakeAdapter();
+
+    await run({ adapter });
+
+    expect(messages.filter((m) => m.meeting._id?.equals(meeting._id!))).toEqual([]);
+    expect(await deliveriesFor(meeting._id!)).toEqual([]);
+  });
+
+  it("keeps reminder emails for a recurring series", async () => {
+    vi.stubEnv("MEETING_CALENDAR_INVITES_ENABLED", "true");
+    const meeting = await insertMeeting({ recurrenceGroupId: "series-1" });
+    const { adapter, messages } = fakeAdapter();
+
+    await run({ adapter });
+
+    const forMeeting = messages.filter((m) => m.meeting._id?.equals(meeting._id!));
+    expect(forMeeting.length).toBeGreaterThan(0);
+    expect(forMeeting.every((m) => m.intervalMinutes === 1440)).toBe(true);
+  });
+
+  it("cancels reminders queued before invites were switched on", async () => {
+    const meeting = await insertMeeting({
+      startAt: new Date(NOW.getTime() + 25 * 60 * 60_000),
+      endAt: new Date(NOW.getTime() + 26 * 60 * 60_000),
+    });
+    const { adapter, messages } = fakeAdapter();
+
+    await run({ adapter });
+    const queued = await deliveriesFor(meeting._id!);
+    expect(queued.length).toBeGreaterThan(0);
+    expect(queued.every((delivery) => delivery.status === "pending")).toBe(true);
+
+    vi.stubEnv("MEETING_CALENDAR_INVITES_ENABLED", "true");
+    await run({ adapter, now: new Date(NOW.getTime() + 60 * 60_000) });
+
+    const after = await deliveriesFor(meeting._id!);
+    expect(after.every((delivery) => delivery.status === "cancelled")).toBe(true);
+    expect(messages.filter((m) => m.meeting._id?.equals(meeting._id!))).toEqual([]);
   });
 });

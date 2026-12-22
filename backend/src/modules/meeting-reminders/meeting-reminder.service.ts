@@ -6,6 +6,7 @@ import {
   readMeetingReminderConfig,
   type MeetingReminderRuntimeConfig,
 } from "../../config/meeting-reminders.js";
+import { meetingUsesCalendarInvites } from "../../config/meeting-invites.js";
 import { findMeetingById } from "../meetings/meeting.repository.js";
 import type { Meeting } from "../meetings/meeting.types.js";
 import { EmailMeetingReminderChannel } from "./channels/email.js";
@@ -175,6 +176,19 @@ async function reconcileMeetingDeliveries(
   context: ReconcileContext,
 ): Promise<void> {
   const { now, config, logger, summary } = context;
+
+  // A single meeting that gets a calendar invite needs no reminder emails:
+  // the invite sent at creation is its only email, and the calendar app
+  // reminds people before it starts. Recurring series still get reminders.
+  if (meetingUsesCalendarInvites(meeting)) {
+    summary.cancelledDeliveries += await cancelPendingRemindersForIntervalsNotIn({
+      meetingId: meeting._id,
+      intervals: [],
+      now,
+    });
+    return;
+  }
+
   const recipients = await resolveMeetingReminderRecipients(meeting);
 
   summary.cancelledDeliveries += await cancelStalePendingReminders({
@@ -301,7 +315,7 @@ async function dispatchDelivery(
   const { now, config, logger, summary } = context;
 
   const meeting = await findMeetingById(delivery.meetingId.toString());
-  if (!meeting || meeting.cancelledAt) {
+  if (!meeting || meeting.cancelledAt || meetingUsesCalendarInvites(meeting)) {
     await markPendingReminderStatus({
       id: delivery._id,
       now,
