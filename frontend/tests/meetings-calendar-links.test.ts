@@ -50,4 +50,23 @@ describe("meeting calendar links", () => {
     expect(workUrl.origin).toBe("https://outlook.office.com");
     expect(personalUrl.origin).toBe("https://outlook.live.com");
   });
+  it("puts online links in the details instead of the location", () => {
+    const google = new URL(buildGoogleCalendarUrl(meeting));
+    expect(google.searchParams.has("location")).toBe(false);
+    expect(google.searchParams.get("details")).toContain(
+      "https://meet.google.com/calendar-link",
+    );
+
+    const outlook = new URL(buildOutlookCalendarUrl(meeting, "personal"));
+    expect(outlook.searchParams.has("location")).toBe(false);
+    expect(outlook.searchParams.get("body")).toContain(
+      "https://meet.google.com/calendar-link",
+    );
+  });
+
+  it("uses the venue as the location for offline meetings", () => {
+    const offline = { ...meeting, mode: "OFFLINE" as const, location: "Lab RAMS" };
+    const google = new URL(buildGoogleCalendarUrl(offline));
+    expect(google.searchParams.get("location")).toBe("Lab RAMS");
+  });
 });

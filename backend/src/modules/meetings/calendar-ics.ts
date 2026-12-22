@@ -126,13 +126,33 @@ function personLine(
   return `${head}:mailto:${email}`;
 }
 
+/**
+ * LOCATION is only the physical venue. Calendar apps treat any LOCATION as a
+ * place (Gmail adds a "Directions" button), so an online meeting has none and
+ * its link goes in the description instead.
+ */
 function calendarLocation(meeting: CalendarIcsMeeting): string | null {
-  const meetingLink = meeting.meetingLink?.trim() || null;
-  const location = meeting.location?.trim() || null;
+  if (meeting.mode === "ONLINE") return null;
+  return meeting.location?.trim() || null;
+}
 
-  if (meeting.mode === "ONLINE") return meetingLink;
-  if (meeting.mode === "OFFLINE") return location;
-  return meetingLink ?? location;
+/** The meeting link, for every meeting that is not held in person only. */
+function calendarMeetingLink(meeting: CalendarIcsMeeting): string | null {
+  if (meeting.mode === "OFFLINE") return null;
+  return meeting.meetingLink?.trim() || null;
+}
+
+function calendarDescription(
+  meeting: CalendarIcsMeeting,
+  method: CalendarMethod,
+): string {
+  const text =
+    meeting.description?.trim() ||
+    (method === "CANCEL" ? meeting.cancellationReason?.trim() || "" : "");
+  const link = method === "CANCEL" ? null : calendarMeetingLink(meeting);
+  if (!link || text.includes(link)) return text;
+  const joinLine = `Meeting link: ${link}`;
+  return text ? `${text}\n\n${joinLine}` : joinLine;
 }
 
 export function generateMeetingCalendarIcs(
@@ -162,9 +182,9 @@ export function generateMeetingCalendarIcs(
   }
 
   const location = calendarLocation(meeting);
-  const description =
-    meeting.description?.trim() ||
-    (method === "CANCEL" ? meeting.cancellationReason?.trim() || "" : "");
+  const meetingLink =
+    method === "CANCEL" ? null : calendarMeetingLink(meeting);
+  const description = calendarDescription(meeting, method);
 
   const lines = [
     "BEGIN:VCALENDAR",
@@ -183,6 +203,9 @@ export function generateMeetingCalendarIcs(
 
   if (description) lines.push(`DESCRIPTION:${escapeIcsText(description)}`);
   if (location) lines.push(`LOCATION:${escapeIcsText(location)}`);
+  if (meetingLink && /^https?:\/\/\S+$/i.test(meetingLink)) {
+    lines.push(`URL:${meetingLink}`);
+  }
   if (organizerLine) lines.push(organizerLine);
   lines.push(...attendeeLines, "END:VEVENT", "END:VCALENDAR");
 

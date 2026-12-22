@@ -20,10 +20,11 @@ export function formatCalendarUtc(value: string): string {
   )}Z`;
 }
 
+// Location is only the physical venue. Calendars offer directions to any
+// location, so an online meeting has none; its link is in the details.
 function calendarLocationFor(meeting: CalendarLinkMeeting): string {
-  const safeLink = safeMeetingUrl(meeting.meetingLink);
-  if (meeting.mode === "ONLINE" && safeLink) return safeLink;
-  return meeting.location?.trim() || safeLink || "";
+  if (meeting.mode === "ONLINE") return "";
+  return meeting.location?.trim() || "";
 }
 
 function calendarDetailsFor(meeting: CalendarLinkMeeting): string {

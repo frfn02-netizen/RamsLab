@@ -88,7 +88,8 @@ describe("calendar ICS generator", () => {
     );
     expect(ics).toContain("SUMMARY:Sync\\, day\\; one\\\\two\r\n");
     expect(ics).toContain(
-      "DESCRIPTION:Line one\\nLine two\\, with\\; punctuation\r\n",
+      "DESCRIPTION:Line one\\nLine two\\, with\\; punctuation" +
+        "\\n\\nMeeting link: https://meet.google.com/abc-defg-hij\r\n",
     );
   });
 
@@ -133,10 +134,14 @@ describe("calendar ICS generator", () => {
     expect(ics.match(/mailto:organizer@rams\.test/gi)).toHaveLength(1);
   });
 
-  it("uses the meeting link for online events and venue for offline events", () => {
+  it("keeps online links out of LOCATION and uses the venue for offline events", () => {
+    // Calendars treat LOCATION as a place and offer directions to it, so an
+    // online meeting carries its link in URL and DESCRIPTION only.
     const online = generateMeetingCalendarIcs(baseInput());
-    expect(online).toContain(
-      "LOCATION:https://meet.google.com/abc-defg-hij\r\n",
+    expect(online).not.toContain("LOCATION:");
+    expect(online).toContain("URL:https://meet.google.com/abc-defg-hij\r\n");
+    expect(online).toMatch(
+      /DESCRIPTION:[^\r\n]*Meeting link: https:\/\/meet\.google\.com\/abc-defg-hij\r\n/,
     );
 
     const offline = generateMeetingCalendarIcs(
@@ -148,5 +153,6 @@ describe("calendar ICS generator", () => {
     );
     expect(offline).toContain("LOCATION:Meeting Room\\, Building A\r\n");
     expect(offline).not.toContain("ignored-offline");
+    expect(offline).not.toContain("URL:");
   });
 });

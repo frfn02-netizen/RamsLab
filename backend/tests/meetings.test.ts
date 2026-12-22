@@ -1375,7 +1375,8 @@ describe("Meetings API", () => {
     expect(response.text).toContain("SEQUENCE:0\r\n");
     expect(response.text).toContain("DTSTART:20420301T090000Z\r\n");
     expect(response.text).toContain("DTEND:20420301T100000Z\r\n");
-    expect(response.text).toContain("LOCATION:https://meet.google.com/calendar-file\r\n");
+    expect(response.text).not.toContain("LOCATION:");
+    expect(response.text).toContain("URL:https://meet.google.com/calendar-file\r\n");
     expect(response.text).toContain("ORGANIZER");
     expect(response.text).toContain(
       "mailto:vitest.dosen.account@test.local",
